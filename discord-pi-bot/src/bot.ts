@@ -5,6 +5,7 @@ import { startPresenceMonitor } from "./presence";
 import { setupAssistantChat, type ChatDeps } from "./discord/assistantChat";
 import { OwnerMessenger } from "./discord/messenger";
 import { IdentitySync, type Identity } from "./discord/identity";
+import { setupVideoEmbeds } from "./discord/videoEmbeds";
 import { startT3Bridge } from "./t3bridge/discord";
 
 /**
@@ -12,7 +13,7 @@ import { startT3Bridge } from "./t3bridge/discord";
  * messenger that brief, nudges and reminders use when Discord is wanted, or
  * undefined when no bot token is set (everything else works without it).
  */
-export function startBot(deps: ChatDeps & { identity?: Identity }): OwnerMessenger | undefined {
+export function startBot(deps: ChatDeps & { identity?: Identity; videoEmbeds?: () => boolean }): OwnerMessenger | undefined {
 	const errors = validateConfig();
 	if (errors.length > 0) {
 		console.warn(`Discord is off: ${errors.join("; ")}. The console still works.`);
@@ -37,6 +38,8 @@ export function startBot(deps: ChatDeps & { identity?: Identity }): OwnerMesseng
 	const t3 = startT3Bridge(client, (prompt) => deps.assistant.quick(prompt, undefined, { cheap: true }));
 	setupCommands(client, t3);
 	setupAssistantChat(client, t3 ? { ...deps, t3Mention: (message, prompt) => t3.onMention(message, prompt) } : deps);
+	// TikTok and Reels links in servers get a reply that plays.
+	if (deps.videoEmbeds) setupVideoEmbeds(client, deps.videoEmbeds);
 	// The bot goes by the assistant's name and wears its cat.
 	if (deps.identity) new IdentitySync(client, deps.identity).start();
 	const messenger = new OwnerMessenger(client, config.ownerId, deps.chats);

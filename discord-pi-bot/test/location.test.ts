@@ -74,8 +74,7 @@ test("find_place searches a kind of place around the user when asked for near me
 				nearby: async (kind, options) => (asked.push({ kind, ...options }), { places: [place], km: 1.5, from: options.around ? ("you" as const) : ("home" as const) }),
 			},
 			location: { locate: async () => ({ where: "away", lat: 51.3397, lon: 12.3731, fresh: true }) },
-		},
-		{ nativeWebSearch: true },
+		}
 	);
 	const result = await runTool(tools, { id: "1", name: "find_place", input: { kind: "orthodontist", near_user: true } }, newEffects());
 	const data = JSON.parse(result.content);

@@ -283,11 +283,6 @@ export class ThreadStore {
 		return turns;
 	}
 
-	/** A thread that has been answered keeps its AI: another provider wouldn't have its context. */
-	answered(id: string): boolean {
-		return Boolean(this.get(id)?.messages.some((message) => message.role === "assistant"));
-	}
-
 	/* A turn running in a thread: a job started from it waits until it is done. */
 	setBusy(id: string, busy: boolean): void {
 		if (busy) {

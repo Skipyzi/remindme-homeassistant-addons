@@ -206,7 +206,6 @@ async function handleMessage(client: Client, deps: ChatDeps, message: Message): 
 				prompt,
 				channel: "discord",
 				history: deps.chats.history(chatKey),
-				conversationId: deps.chats.conversationId(chatKey),
 				images,
 				...(extra ? { extra } : {}),
 				...(guest ? { guest } : {}),

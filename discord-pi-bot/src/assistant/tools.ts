@@ -53,7 +53,6 @@ export interface ToolContext {
 		write(path: string, patch: { body: string; frontmatter: Record<string, string | string[]> }): Promise<VaultNote>;
 	};
 	/** Client-side search, offered only when the provider can't search itself. */
-	webSearch?(query: string): Promise<unknown>;
 	readPage?(url: string): Promise<{ title: string; url: string; text: string; site?: string; image?: string; description?: string }>;
 	parcels?: {
 		track(number: string, label: string): Promise<{ text: string; card: unknown } | { error: string }>;
@@ -731,22 +730,8 @@ function noteTools(ctx: ToolContext): AssistantTool[] {
 	];
 }
 
-function webTools(ctx: ToolContext, nativeWebSearch: boolean): AssistantTool[] {
+function webTools(ctx: ToolContext): AssistantTool[] {
 	const tools: AssistantTool[] = [];
-	const search = ctx.webSearch;
-	if (!nativeWebSearch && search)
-		tools.push({
-			spec: {
-				name: "web_search",
-				description: "Search the web. Returns titles, links and snippets; read a page with read_web_page for detail.",
-				parameters: object({ query: { type: "string" } }, ["query"]),
-			},
-			async run(input) {
-				const found = await search(text(input, "query", 200));
-				const failed = found && typeof found === "object" && "error" in found;
-				return { content: json(found), isError: Boolean(failed) };
-			},
-		});
 	const read = ctx.readPage;
 	if (read)
 		tools.push({
@@ -1495,12 +1480,12 @@ async function mcpTools(ctx: ToolContext): Promise<AssistantTool[]> {
 }
 
 /** The tools for one turn. Each is present only when what it needs is configured. */
-export async function buildTools(ctx: ToolContext, options: { nativeWebSearch: boolean }): Promise<AssistantTool[]> {
+export async function buildTools(ctx: ToolContext): Promise<AssistantTool[]> {
 	return [
 		...deviceTools(ctx),
 		...reminderTools(ctx),
 		...noteTools(ctx),
-		...webTools(ctx, options.nativeWebSearch),
+		...webTools(ctx),
 		...browserTools(ctx),
 		...priceTools(ctx),
 		...newsTools(ctx),

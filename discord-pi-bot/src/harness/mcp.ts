@@ -352,18 +352,3 @@ export async function callTool(
 		.trim();
 	return result.isError ? { error: text } : { content: text };
 }
-
-/** Convert an MCP tool into the OpenAI function schema the harness sends. */
-export function toOpenAiTool(serverId: string, tool: McpTool) {
-	return {
-		type: "function" as const,
-		function: {
-			name: toolCallName(serverId, tool.name),
-			description: tool.description || `MCP tool ${tool.name}`,
-			parameters:
-				tool.inputSchema && typeof tool.inputSchema === "object"
-					? tool.inputSchema
-					: { type: "object", properties: {} },
-		},
-	};
-}

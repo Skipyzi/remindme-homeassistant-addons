@@ -132,7 +132,7 @@ export async function assertPublicUrl(raw: string): Promise<URL> {
 }
 
 /** Read a response body, giving up once it passes the byte cap. */
-async function readCapped(response: Response, cap: number): Promise<string> {
+export async function readCapped(response: Response, cap: number): Promise<string> {
 	const stream = response.body;
 	if (!stream) return "";
 	const reader = stream.getReader();

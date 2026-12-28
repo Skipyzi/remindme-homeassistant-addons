@@ -47,16 +47,6 @@ export class DiscordChats {
 		return [...(this.active(channelId, now)?.turns || [])];
 	}
 
-	/** This chat's id; a chat gone quiet starts over here. */
-	conversationId(channelId: string, now = Date.now()): string {
-		let chat = this.active(channelId, now);
-		if (!chat) {
-			chat = { id: randomUUID(), turns: [], updatedAt: now };
-			this.chats.set(channelId, chat);
-		}
-		return `discord:${channelId}:${chat.id}`;
-	}
-
 	append(channelId: string, turns: PriorTurn[], now = Date.now()): void {
 		const chat = this.active(channelId, now) || { id: randomUUID(), turns: [], updatedAt: now };
 		chat.turns = [...chat.turns, ...turns.filter((turn) => turn.text.trim())].slice(-MAX_TURNS);

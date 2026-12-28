@@ -29,11 +29,9 @@ test("the old dev-harness pieces are gone from the page", () => {
 		assert.doesNotMatch(html, new RegExp(gone), gone);
 });
 
-test("settings keep every section, including the 3.1 sign-in console", () => {
-	for (const section of ["AI and sign-ins", "API credits", "Your assistant", "What it may do", "Memory", "Skills", "Connectors", "Phone app", "Discord", "Connected tools", "News", "Price watches", "Scheduled tasks", "Documents"])
+test("settings keep every section", () => {
+	for (const section of ["AI", "API credits", "Your assistant", "What it may do", "Memory", "Skills", "Connectors", "Phone app", "Discord", "Connected tools", "News", "Price watches", "Scheduled tasks", "Documents"])
 		assert.match(app, new RegExp(`label: "${section}", group: `), section);
-	assert.match(html, /id="account-terminal"/);
-	assert.match(html, /components\/account-console\.js/);
 });
 
 test("settings rows keep every action in the sheet they open", () => {
@@ -47,7 +45,7 @@ test("settings rows keep every action in the sheet they open", () => {
 
 test("every settings section uses switches, not the old checkboxes", () => {
 	const start = html.indexOf('aria-labelledby="settings-title"');
-	const end = html.indexOf("<!-- The CLI agents' sign-in console");
+	const end = html.lastIndexOf("</body>");
 	const settings = html.slice(start, end);
 	assert.ok(start > 0 && end > start);
 	assert.doesNotMatch(settings, /type="checkbox"/, "switches, not checkboxes");
@@ -109,11 +107,18 @@ test("models are picked from a table that explains them, not a box of ids", () =
 	assert.match(app, /pickModel\(id\)/);
 });
 
-test("only Claude Code and Codex remain as agents", () => {
-	assert.doesNotMatch(html, /value="opencode"|value="pi"|Pi account/);
-	assert.doesNotMatch(readFileSync("public/components/account-console.js", "utf8"), /agents\/pi|opencode/);
+test("Claude on an API key is the only AI: no subscription sign-ins, agents or other providers", () => {
+	assert.doesNotMatch(html + app, /api\/ai\/signin|ChatGPT|Codex|OpenAI|account-terminal/);
 	const pkg = JSON.parse(readFileSync("package.json", "utf8"));
-	assert.ok(!pkg.dependencies["opencode-ai"] && !pkg.dependencies["@earendil-works/pi-coding-agent"]);
+	for (const gone of ["@anthropic-ai/claude-code", "@openai/codex", "openai"]) assert.ok(!pkg.dependencies[gone], gone);
+	const options = readFileSync("config.yaml", "utf8");
+	assert.doesNotMatch(options, /openai|ai_provider|chatgpt|codex/i);
+	assert.match(options, /anthropic_api_key: password\?/);
+});
+
+test("Discord settings can turn off playing TikTok and Reels links", () => {
+	assert.match(html, /setVideoEmbeds\(!discord\.videoEmbeds\)/);
+	assert.match(app, /"PUT", \{ videoEmbeds: on \}/);
 });
 
 test("a task the chat starts shows as its card in the chat, and its news comes back there", () => {

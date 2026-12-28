@@ -1,7 +1,7 @@
 name: RemindMe
-version: "4.39.0"
+version: "4.41.0"
 slug: remindme_discord_bot
-description: Your personal assistant in Home Assistant and Discord, on Claude, OpenAI or your ChatGPT and Claude subscriptions
+description: Your personal assistant in Home Assistant and Discord, on Claude
 arch:
   - aarch64
 startup: application
@@ -18,10 +18,8 @@ options:
   discord_token: ""
   owner_id: ""
   guild_id: ""
-  ai_provider: claude
   anthropic_api_key: ""
   anthropic_admin_key: ""
-  openai_api_key: ""
   ai_model: ""
   ai_effort: low
   daily_ai_budget: 2
@@ -41,8 +39,6 @@ options:
   reminder_color: "5865f2"
   phone_app: true
   web_browser: true
-  searxng_url: ""
-  exa_api_key: ""
   ha_notify_target: ""
   vault_url: ""
   trackingmore_api_key: ""
@@ -63,10 +59,8 @@ schema:
   discord_token: password
   owner_id: str
   guild_id: str?
-  ai_provider: list(claude|openai)
   anthropic_api_key: password?
   anthropic_admin_key: password?
-  openai_api_key: password?
   ai_model: str?
   ai_effort: list(low|medium|high)
   daily_ai_budget: float(0,1000)
@@ -86,8 +80,6 @@ schema:
   reminder_color: str
   phone_app: bool
   web_browser: bool
-  searxng_url: str?
-  exa_api_key: password?
   ha_notify_target: str?
   vault_url: str?
   trackingmore_api_key: password?

@@ -94,7 +94,7 @@ test("search covers both accounts, newest first, and a failing one is reported",
 test("the assistant can search and read mail, and never delete or move it", async () => {
 	const source = new FakeSource();
 	source.inbox = [mail("gmx", 3, { subject: "Rechnung Strom", from: "Stadtwerke <rechnung@sw.de>" })];
-	const tools = await buildTools({ confirmations: new ConfirmationStore(), reminders: { add: async () => ({ id: "r" }), list: async () => [], cancel: async () => false }, mail: new Mailboxes(accounts, source) }, { nativeWebSearch: true });
+	const tools = await buildTools({ confirmations: new ConfirmationStore(), reminders: { add: async () => ({ id: "r" }), list: async () => [], cancel: async () => false }, mail: new Mailboxes(accounts, source) });
 	const names = tools.map((tool) => tool.spec.name);
 	assert.ok(names.includes("search_mail") && names.includes("read_mail"));
 	assert.ok(!names.some((name) => /delete|move|trash|archive/.test(name)), "nothing deletes or moves mail");
@@ -104,7 +104,7 @@ test("the assistant can search and read mail, and never delete or move it", asyn
 	const read = JSON.parse((await runTool(tools, { id: "2", name: "read_mail", input: { id: "gmx|INBOX|3" } }, newEffects())).content);
 	assert.equal(read.text, "Your bill is 39,99 €.");
 	assert.deepEqual(read.attachments, ["rechnung.pdf"]);
-	const none = await buildTools({ confirmations: new ConfirmationStore(), reminders: { add: async () => ({ id: "r" }), list: async () => [], cancel: async () => false }, mail: new Mailboxes([], source) }, { nativeWebSearch: true });
+	const none = await buildTools({ confirmations: new ConfirmationStore(), reminders: { add: async () => ({ id: "r" }), list: async () => [], cancel: async () => false }, mail: new Mailboxes([], source) });
 	assert.ok(!none.some((tool) => tool.spec.name === "search_mail"), "no accounts, no mail tools");
 });
 
@@ -237,7 +237,7 @@ test("each account's last check is kept for the console", async () => {
 test("a reply is saved as a draft under the original, and nothing is sent", async () => {
 	const source = new FakeSource();
 	source.inbox = [mail("gmx", 5, { subject: "Ihre Rechnung", from: "Stadtwerke <billing@stadtwerke.de>" })];
-	const tools = await buildTools({ confirmations: new ConfirmationStore(), reminders: { add: async () => ({ id: "r" }), list: async () => [], cancel: async () => false }, mail: new Mailboxes(accounts, source) }, { nativeWebSearch: true });
+	const tools = await buildTools({ confirmations: new ConfirmationStore(), reminders: { add: async () => ({ id: "r" }), list: async () => [], cancel: async () => false }, mail: new Mailboxes(accounts, source) });
 	const effects = newEffects();
 	const result = await runTool(tools, { id: "1", name: "draft_mail", input: { reply_to: "gmx|INBOX|5", text: "Danke, ich überweise morgen.\nGabor" } }, effects);
 	assert.ok(!result.isError, result.content);
@@ -272,7 +272,7 @@ test("send_mail waits for a tap, then sends from the right account and files a c
 	const source = new FakeSource();
 	source.inbox = [mail("gmx", 5, { subject: "Ihre Rechnung", from: "Stadtwerke <billing@stadtwerke.de>" })];
 	const confirmations = new ConfirmationStore();
-	const tools = await buildTools({ confirmations, reminders: { add: async () => ({ id: "r" }), list: async () => [], cancel: async () => false }, mail: new Mailboxes(accounts, source) }, { nativeWebSearch: true });
+	const tools = await buildTools({ confirmations, reminders: { add: async () => ({ id: "r" }), list: async () => [], cancel: async () => false }, mail: new Mailboxes(accounts, source) });
 	const effects = newEffects();
 	const result = await runTool(tools, { id: "1", name: "send_mail", input: { reply_to: "gmx|INBOX|5", text: "Danke, ich überweise morgen.\nGabor" } }, effects);
 	assert.deepEqual(JSON.parse(result.content), { waiting_for_user_to_confirm: 'Send "Re: Ihre Rechnung" to kundenservice@stadtwerke.de', from: "GMX" });
@@ -297,7 +297,7 @@ test("only a mailbox with an outgoing server can send", async () => {
 	const plain = mailAccount(connector("w", "imap", { address: "me@example.com", host: "mail.example.com", port: "993" }, "pw"))!;
 	assert.equal(plain.smtp, undefined);
 	const source = new FakeSource();
-	const tools = await buildTools({ confirmations: new ConfirmationStore(), reminders: { add: async () => ({ id: "r" }), list: async () => [], cancel: async () => false }, mail: new Mailboxes([plain], source) }, { nativeWebSearch: true });
+	const tools = await buildTools({ confirmations: new ConfirmationStore(), reminders: { add: async () => ({ id: "r" }), list: async () => [], cancel: async () => false }, mail: new Mailboxes([plain], source) });
 	const refused = await runTool(tools, { id: "1", name: "send_mail", input: { to: "a@example.com", subject: "Hi", text: "Hi" } }, newEffects());
 	assert.equal(refused.isError, true);
 	assert.match(refused.content, /no outgoing server/);

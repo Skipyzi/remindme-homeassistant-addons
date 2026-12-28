@@ -59,11 +59,11 @@ import {
 import { validateAttachments } from "./harness/attachments";
 import { PictureStore, type StoredPicture } from "./harness/pictures";
 import { HomeApi } from "./agent/home";
-import { AiSettings, PROVIDERS, type ModelChoice } from "./ai/settings";
+import { AiSettings } from "./ai/settings";
 import { SpendLedger } from "./ai/spend";
 import { AnthropicCosts, CreditSettings, creditsView } from "./ai/credits";
 import { withLegacyKeys } from "./ai/legacyEndpoints";
-import type { Effort, ImageInput, ProviderId } from "./ai/types";
+import type { Effort, ImageInput } from "./ai/types";
 import { Assistant, type AskEvents, type AskResult } from "./assistant/agent";
 import { ConfirmationStore } from "./assistant/confirmations";
 import { ActivityLog } from "./assistant/activity";
@@ -103,14 +103,8 @@ import { LiveJobs } from "./phone/live-jobs";
 import { TailscaleNode, tailnetGuard } from "./phone/tailscale";
 import type { CalendarEvent } from "./agent/home";
 import { buildTools, type McpTool, type ToolContext } from "./assistant/tools";
-import { registerBridge, chatgptFetch } from "./agents/bridge";
-import { NativeAccounts } from "./agents/native-accounts";
-import { agentDirectory } from "./agents/paths";
-import { RunnerThreads } from "./agents/threads";
-import { chatgptAuth } from "./subscriptions/chatgptAuth";
-import { claudeAuth } from "./subscriptions/claudeAuth";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 
 const app = express();
 /* The phone app: RemindMe on the tailnet, and notifications to the phones that installed it. */
@@ -197,33 +191,8 @@ export const threads = new ThreadStore();
 /* What RemindMe remembers about the user, learned and added; editable in Settings. */
 const memory = new MemoryStore();
 /* Which AI answers, and what it has cost today. */
-/* Codex's own sign-in, and its sign-in console. */
-const nativeAccounts = new NativeAccounts();
-async function storedKeys(path: string): Promise<Record<string, unknown>> {
-	try {
-		return JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
-	} catch {
-		return {};
-	}
-}
-/* Keys saved by RemindMe 3.x still work until they are moved into the options. */
-export const aiSettings = new AiSettings(withLegacyKeys(process.env), process.env.AI_DATA_PATH, {
-	async accounts() {
-		const [chatgpt, claude, codex] = await Promise.all([
-			chatgptAuth.status().catch(() => ({ connected: false })),
-			claudeAuth.status().catch(() => ({ connected: false })),
-			storedKeys(join(agentDirectory(), "codex/auth.json")),
-		]);
-		return {
-			chatgpt: chatgpt.connected,
-			claude: claude.connected,
-			codex: Boolean((codex.tokens as { access_token?: string } | undefined)?.access_token),
-		};
-	},
-	chatgpt: { token: () => chatgptAuth.accessToken(), fetch: chatgptFetch },
-	chatgptModels: async () => (await chatgptAuth.models()).map((model) => model.id),
-	agentModels: async (runner) => ((await nativeAccounts.catalog(runner)).models as Array<{ id: string }>).map((model) => model.id),
-});
+/* An Anthropic key saved by RemindMe 3.x still works until it is moved into the options. */
+export const aiSettings = new AiSettings(withLegacyKeys(process.env));
 void aiSettings.load();
 export const spend = new SpendLedger();
 void spend.load();
@@ -334,14 +303,18 @@ const discordPath = process.env.DISCORD_SETTINGS_PATH || "./data/discord.json";
 let discordMessagesOn = true;
 /* Server roles whose members may mention the bot too: to ask and check facts, nothing else. */
 let discordGuestRoles: string[] = [];
+/* TikTok and Reels links in servers get a reply that plays (src/discord/videoEmbeds.ts). */
+let discordVideoEmbeds = true;
 async function loadDiscordSettings(): Promise<void> {
 	try {
 		const saved = JSON.parse(await readFile(discordPath, "utf8"));
 		discordMessagesOn = saved?.messages !== false;
 		discordGuestRoles = guestRoleList(saved?.guestRoles);
+		discordVideoEmbeds = saved?.videoEmbeds !== false;
 	} catch {
 		discordMessagesOn = true;
 		discordGuestRoles = [];
+		discordVideoEmbeds = true;
 	}
 }
 /** Role names from a list or "a, b": trimmed, without @, at most ten. */
@@ -349,7 +322,7 @@ export function guestRoleList(value: unknown): string[] {
 	const items = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [];
 	return [...new Set(items.map((item) => String(item).replace(/^@/, "").trim().slice(0, 100)).filter(Boolean))].slice(0, 10);
 }
-export const discordMessages = { on: () => discordMessagesOn, guestRoles: () => discordGuestRoles };
+export const discordMessages = { on: () => discordMessagesOn, guestRoles: () => discordGuestRoles, videoEmbeds: () => discordVideoEmbeds };
 /* The bot, once main has started it: who it's logged in as, for Settings. */
 let discordBot: { who(): string | undefined } | undefined;
 export function setDiscordBot(bot: { who(): string | undefined } | undefined): void {
@@ -810,66 +783,10 @@ app.use(
 		note: (text) => activity.add({ kind: "did", channel: "console", text, receipts: [{ text }] }),
 	}),
 );
-/* Which AI answers. Keys only ever come from the app options; this picks among them. */
-function searchFallback(): boolean {
-	return Boolean(getSearxngUrl() || process.env.EXA_API_KEY);
-}
-/* The agents' tool and inference bridge, reachable only with a turn's token. */
-registerBridge(app);
-/* Sign-in consoles for the CLI agents' own accounts, drawn in a terminal. */
-nativeAccounts.register(app, () => false);
-app.get("/vendor/xterm.js", (_request, response) => response.sendFile(resolve(process.cwd(), "node_modules/@xterm/xterm/lib/xterm.js")));
-app.get("/vendor/xterm.css", (_request, response) => response.sendFile(resolve(process.cwd(), "node_modules/@xterm/xterm/css/xterm.css")));
-/*
- * ChatGPT and Claude subscription sign-in. ChatGPT finishes on a loopback
- * page the browser usually can't reach, so its address is pasted back in;
- * Claude shows a code to paste.
- */
-const subscriptions = { chatgpt: chatgptAuth, claude: claudeAuth } as const;
-type SubscriptionId = keyof typeof subscriptions;
-function subscription(id: string): (typeof subscriptions)[SubscriptionId] | undefined {
-	return id in subscriptions ? subscriptions[id as SubscriptionId] : undefined;
-}
-app.get("/api/ai/signin/:provider", async (request, response) => {
-	const manager = subscription(request.params.provider);
-	if (!manager) return response.status(404).json({ error: "Unknown sign-in" });
-	try {
-		response.set("Cache-Control", "no-store").json(await manager.status());
-	} catch {
-		response.status(503).json({ connected: false, error: "The sign-in client is unavailable." });
-	}
-});
-app.post("/api/ai/signin/:provider/:step", async (request, response) => {
-	const manager = subscription(request.params.provider);
-	if (!manager) return response.status(404).json({ error: "Unknown sign-in" });
-	if (!request.is("application/json")) return response.status(415).json({ error: "Send an application/json request" });
-	try {
-		switch (request.params.step) {
-			case "start":
-				return response.json(await manager.start());
-			case "complete": {
-				const status = await manager.complete(String(request.body?.attemptId || ""), String(request.body?.code || ""));
-				await aiSettings.refreshAccounts();
-				return response.json(status);
-			}
-			case "cancel":
-				manager.cancel();
-				return response.json({ ok: true });
-			case "logout":
-				await manager.logout();
-				await aiSettings.refreshAccounts();
-				return response.json({ ok: true });
-			default:
-				return response.status(404).json({ error: "Unknown step" });
-		}
-	} catch (error) {
-		response.status(400).json({ error: error instanceof Error ? error.message : "Sign-in failed" });
-	}
-});
+/* Which model answers. The key only ever comes from the app options; there is nothing to sign in to. */
 app.get("/api/ai", async (_request, response) => {
-	await aiSettings.refreshAccounts();
 	response.set("Cache-Control", "no-store").json({
-		...aiSettings.status(searchFallback()),
+		...aiSettings.status(),
 		spend: spend.today(),
 		budget: aiSettings.dailyBudget(),
 	});
@@ -888,37 +805,32 @@ app.put("/api/credits", async (request, response) => {
 app.put("/api/ai", async (request, response) => {
 	try {
 		await aiSettings.choose(request.body || {});
-		response.json(aiSettings.status(searchFallback()));
+		response.json(aiSettings.status());
 	} catch (error) {
 		response.status(400).json({ error: error instanceof Error ? error.message : "Invalid choice" });
 	}
 });
 /* The models a thread or the news can be given, and what answers by default. */
 app.get("/api/ai/choices", async (_request, response) => {
-	await aiSettings.refreshAccounts();
-	const provider = aiSettings.providerId();
-	const model = aiSettings.model(provider);
-	response.set("Cache-Control", "no-store").json({ default: model ? { provider, model, name: aiSettings.choiceName({ provider, model }) } : null, groups: aiSettings.choices() });
+	const current = aiSettings.current();
+	response.set("Cache-Control", "no-store").json({ default: current ? { ...current, name: aiSettings.choiceName(current) } : null, groups: aiSettings.choices() });
 });
-app.get("/api/ai/models", async (request, response) => {
-	const id = String(request.query.provider || aiSettings.providerId());
-	if (!PROVIDERS.some((provider) => provider.id === id))
-		return response.status(400).json({ error: "Unknown provider" });
+app.get("/api/ai/models", async (_request, response) => {
+	const provider = aiSettings.providerId();
 	try {
-		const models = await aiSettings.listModels(id as ProviderId);
+		const models = await aiSettings.listModels();
 		// The plain list, plus the console's table: the current models explained, the rest under "Older".
-		response.json({ models, ...modelTable(id as ProviderId, models, aiSettings.dailyBudget()) });
+		response.json({ models, ...modelTable(provider, models, aiSettings.dailyBudget()) });
 	} catch (error) {
 		const reason = error instanceof Error ? error.message : "Could not list models";
 		// Unreachable for now: the models RemindMe knows still make a table, rather than only a box to type in.
-		const known = catalogEntries(id as ProviderId).map((entry) => entry.id);
-		if (!known.length) return response.status(502).json({ error: reason });
-		response.json({ models: [], ...modelTable(id as ProviderId, known, aiSettings.dailyBudget()), unreachable: reason });
+		const known = catalogEntries(provider).map((entry) => entry.id);
+		response.json({ models: [], ...modelTable(provider, known, aiSettings.dailyBudget()), unreachable: reason });
 	}
 });
 /* One tiny request, to prove the key and model work before trusting them with a turn. */
 app.post("/api/ai/test", async (_request, response) => {
-	const status = aiSettings.status(searchFallback());
+	const status = aiSettings.status();
 	if (!status.ready) return response.json({ ok: false, error: status.problem });
 	try {
 		const reply = await assistant.quick("Reply with the single word: ok", AbortSignal.timeout(60_000));
@@ -1288,8 +1200,7 @@ app.get("/api/reader", async (request, response) => {
 	}
 });
 app.get("/api/tools", async (_request, response) => {
-	const provider = aiSettings.provider();
-	const tools = await buildTools(toolContext(), { nativeWebSearch: Boolean(provider?.nativeWebSearch) });
+	const tools = await buildTools(toolContext());
 	response.json(
 		tools.map(({ spec }) => ({
 			name: spec.name,
@@ -1565,6 +1476,7 @@ app.get("/api/discord", (_request, response) => {
 		bot: discordBot ? discordBot.who() || "connecting" : null,
 		messages: discordMessagesOn,
 		guestRoles: discordGuestRoles,
+		videoEmbeds: discordVideoEmbeds,
 		// What else would tell the user: phones with the app's notifications, or the Home Assistant app.
 		phones: phoneApp.devices(),
 	});
@@ -1572,13 +1484,17 @@ app.get("/api/discord", (_request, response) => {
 app.put("/api/discord", async (request, response) => {
 	const messages = request.body?.messages;
 	const roles = request.body?.guestRoles;
-	if (messages === undefined && roles === undefined) return void response.status(400).json({ error: "Say whether messages go to Discord, or which roles may ask." });
+	const videos = request.body?.videoEmbeds;
+	if (messages === undefined && roles === undefined && videos === undefined) return void response.status(400).json({ error: "Say whether messages go to Discord, which roles may ask, or whether video links are made to play." });
 	if (messages !== undefined && typeof messages !== "boolean") return void response.status(400).json({ error: "Say whether messages go to Discord." });
+	if (videos !== undefined && typeof videos !== "boolean") return void response.status(400).json({ error: "Say whether video links are made to play." });
 	if (typeof messages === "boolean") discordMessagesOn = messages;
+	if (typeof videos === "boolean") discordVideoEmbeds = videos;
 	if (roles !== undefined) discordGuestRoles = guestRoleList(roles);
 	await mkdir(dirname(discordPath), { recursive: true });
-	await writeFile(discordPath, JSON.stringify({ messages: discordMessagesOn, guestRoles: discordGuestRoles }));
-	response.json({ messages: discordMessagesOn, guestRoles: discordGuestRoles });
+	const saved = { messages: discordMessagesOn, guestRoles: discordGuestRoles, videoEmbeds: discordVideoEmbeds };
+	await writeFile(discordPath, JSON.stringify(saved));
+	response.json(saved);
 });
 
 /* What it may do on its own: each kind of action with its choices and what it's set to. */
@@ -1643,14 +1559,14 @@ function effortFor(mode: unknown): Effort | undefined {
 	return EFFORT_PROFILES.find((profile) => profile.id === mode)?.effort;
 }
 app.get("/api/status", (_request, response) => {
-	const status = aiSettings.status(searchFallback());
+	const status = aiSettings.status();
 	response.set("Cache-Control", "no-store").json({
 		instanceId,
 		model: status.model,
 		modelName: status.ready ? `${status.label} · ${status.model}` : "AI not set up",
 		ai: status,
-		capabilities: status.vision ? ["vision"] : [],
-		vision: status.vision,
+		capabilities: ["vision"],
+		vision: true,
 		/* The companion remindme-vault editor's URL, if configured — lets the
 		 * console deep-link a note into that add-on. Empty means no link shown. */
 		vaultUrl: process.env.VAULT_UI_URL || "",
@@ -1738,7 +1654,7 @@ export async function batteryNeeds(): Promise<Array<LowBattery & { hint: string 
  */
 app.get("/api/inbox", async (_request, response) => {
 	const now = new Date();
-	const status = aiSettings.status(searchFallback());
+	const status = aiSettings.status();
 	const cards = home ? await home.cards().catch(() => [] as EntityCard[]) : [];
 	response.set("Cache-Control", "no-store").json({
 		now: now.toISOString(),
@@ -1855,7 +1771,6 @@ async function threadTurn(request: express.Request, response: express.Response, 
 			history,
 			images: attachments.map((image): ImageInput => ({ mediaType: image.mediaType, data: image.dataUrl.slice(image.dataUrl.indexOf(",") + 1) })),
 			effort: effortFor(request.body?.thinkingMode),
-			conversationId: `thread:${thread.id}`,
 			threadId: thread.id,
 			signal: abort.signal,
 			...(thread.id === FEED_ID ? { extra: feedContext() } : {}),
@@ -1895,7 +1810,6 @@ app.post("/api/threads/remindme/restart", (_request, response) => {
 	const day = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 	const archived = threads.restart(FEED_ID, `Chat with ${persona.assistantName()} until ${day}`);
 	if (!archived) return void response.status(400).json({ error: "The chat is empty already." });
-	runnerThreads.forget(`thread:${FEED_ID}`);
 	response.json({ archived: archived.id });
 });
 /* A reply: a job takes it as an answer and carries on; a conversation answers it now. */
@@ -1930,10 +1844,6 @@ app.patch("/api/threads/:id", (request, response) => {
 	if (body.model !== undefined) {
 		const model = body.model === null ? undefined : aiSettings.checkChoice(body.model);
 		if (body.model !== null && !model) return response.status(400).json({ error: "That model isn't available. Pick one from the list." });
-		// Once answered, a chat keeps its AI: another one wouldn't have what was said and done here.
-		const own = threads.get(request.params.id)?.model;
-		if (own && threads.answered(request.params.id) && model?.provider !== own.provider)
-			return response.status(409).json({ error: `This chat stays with ${aiSettings.label(own.provider as ModelChoice["provider"])}. Start a new one for another AI.` });
 		if (request.params.id === FEED_ID) threads.ensure(FEED_ID, persona.assistantName());
 		if (!threads.setModel(request.params.id, model)) return response.status(404).json({ error: "That conversation is gone." });
 	}
@@ -2094,7 +2004,7 @@ app.delete("/api/threads/:id", (request, response) => {
  */
 app.get("/api/ledger", async (_request, response) => {
 	const now = new Date();
-	const status = aiSettings.status(searchFallback());
+	const status = aiSettings.status();
 	const ownerId = process.env.OWNER_ID || "";
 	const weekAhead = now.getTime() + 7 * 86_400_000;
 	const [reminders, planned, events, cards] = await Promise.all([
@@ -2370,7 +2280,6 @@ app.post("/api/chat", async (request, response) => {
 			// Which document is on the bench, so edits have a default target.
 			openDocument: artifactId ? artifacts.get(artifactId) : undefined,
 			effort: effortFor(request.body?.thinkingMode),
-			conversationId: consoleChat.conversationId("console"),
 			signal: abort.signal,
 		});
 		if (!result.problem)
@@ -2538,7 +2447,6 @@ export function toolContext(): ToolContext {
 		},
 		rules,
 		vault,
-		webSearch: searchFallback() ? webSearch : undefined,
 		async readPage(url) {
 			const page = await readablePage(url);
 			return { title: page.title, url: page.finalUrl, text: page.text, ...page.preview };
@@ -2614,9 +2522,6 @@ export function toolContext(): ToolContext {
 	};
 }
 
-/* Which CLI agent session belongs to which chat. */
-const runnerThreads = new RunnerThreads();
-
 export const assistant = new Assistant({
 	settings: aiSettings,
 	spend,
@@ -2634,8 +2539,6 @@ export const assistant = new Assistant({
 	tools: toolContext,
 	recall: (prompt) => vault.recall(prompt, 5),
 	home: () => homeName,
-	searchFallback,
-	agents: { bridgeUrl: `http://127.0.0.1:${port}/internal/agent-tools`, threads: runnerThreads },
 	activity,
 	memory: () => memory.context(),
 	rules: () => rules.context(),
@@ -2966,104 +2869,6 @@ async function hassRequest(path: string, method = "GET", body?: unknown) {
 	if (!response.ok)
 		return { error: `Home Assistant returned HTTP ${response.status}` };
 	return response.json();
-}
-
-async function exaSearch(query: string) {
-	const key = process.env.EXA_API_KEY;
-	if (!key) return { error: "Exa is not configured." };
-	const response = await fetch("https://api.exa.ai/search", {
-		method: "POST",
-		headers: { "x-api-key": key, "Content-Type": "application/json" },
-		body: JSON.stringify({
-			query,
-			type: "auto",
-			numResults: 5,
-			contents: { highlights: true },
-		}),
-	});
-	if (!response.ok) return { error: `Exa returned HTTP ${response.status}` };
-	return response.json();
-}
-
-/** The configured SearXNG base URL, or undefined when the option is blank. */
-function getSearxngUrl(): URL | undefined {
-	const raw = process.env.SEARXNG_URL?.trim();
-	if (!raw) return undefined;
-	try {
-		const url = new URL(raw);
-		return url.protocol === "http:" || url.protocol === "https:"
-			? url
-			: undefined;
-	} catch {
-		return undefined;
-	}
-}
-
-/**
- * Search a self-hosted SearXNG instance through its JSON API.
- *
- * Results are trimmed to a handful, each with its snippet cut short: the
- * model reads these out of the same small window it is answering in, so a
- * page of raw hits would cost more than it is worth.
- */
-async function searxngSearch(base: URL, query: string) {
-	// Resolve /search against the base's path, so a SearXNG behind a subpath
-	// still works. A trailing slash keeps URL() from dropping the last segment.
-	const search = new URL("search", base.toString().replace(/\/*$/, "/"));
-	search.searchParams.set("q", query);
-	search.searchParams.set("format", "json");
-	const response = await fetch(search, {
-		headers: { Accept: "application/json" },
-		signal: AbortSignal.timeout(10_000),
-	});
-	if (!response.ok)
-		return { error: `SearXNG returned HTTP ${response.status}` };
-	const data = (await response.json()) as {
-		results?: Array<{ title?: string; url?: string; content?: string }>;
-		answers?: unknown[];
-	};
-	const results = (data.results || []).slice(0, 6).map((result) => ({
-		title: result.title || "",
-		url: result.url || "",
-		snippet: (result.content || "").replace(/\s+/g, " ").trim().slice(0, 300),
-	}));
-	return {
-		source: "searxng",
-		results,
-		answers: (data.answers || []).slice(0, 3),
-	};
-}
-
-/**
- * Web search, SearXNG first and Exa as an optional fallback.
- *
- * When a SearXNG instance is configured it answers; Exa steps in only if
- * SearXNG is unreachable or returns nothing, and only when a key is set.
- * With neither configured the model is told plainly, rather than left to
- * guess why a search returned an error.
- */
-async function webSearch(query: string) {
-	const searxng = getSearxngUrl();
-	const hasExa = Boolean(process.env.EXA_API_KEY);
-	if (searxng) {
-		try {
-			const result = await searxngSearch(searxng, query);
-			if (!("error" in result) && result.results.length) return result;
-			if (hasExa) return await exaSearch(query);
-			return result;
-		} catch (error) {
-			if (hasExa) return await exaSearch(query);
-			return {
-				error:
-					error instanceof Error ? error.message : "SearXNG search failed",
-			};
-		}
-	}
-	if (hasExa) return await exaSearch(query);
-	return {
-		error:
-			"No web search is configured. Set searxng_url or exa_api_key in the add-on options.",
-	};
 }
 
 /* ── Scheduled tasks ──────────────────────────────────────────────────── */

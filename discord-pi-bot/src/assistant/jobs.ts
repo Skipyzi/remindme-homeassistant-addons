@@ -265,7 +265,6 @@ export class JobRunner {
 					channel: "job",
 					history,
 					extra: jobBrief(threads.get(id)!),
-					conversationId: `thread:${id}`,
 					threadId: id,
 					signal: abort.signal,
 					tools: { job: tools },

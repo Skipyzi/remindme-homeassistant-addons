@@ -8,27 +8,21 @@ configuration:
   guild_id:
     name: Discord server ID
     description: Optional. Registers the slash commands on this server straight away.
-  ai_provider:
-    name: AI provider
-    description: Which AI answers by default. You can switch in the console's AI settings without a restart.
   anthropic_api_key:
-    name: Claude API key
-    description: From console.anthropic.com. Billed per use, separate from a Claude subscription.
+    name: Anthropic API key
+    description: From console.anthropic.com, billed per use. The only way RemindMe reaches an AI; it has no subscription sign-ins.
   anthropic_admin_key:
     name: Claude Admin key
     description: Optional. An Admin API key (sk-ant-admin…) from the Claude Console's organization settings. RemindMe only reads the month's costs with it, to show them against your monthly API credits.
-  openai_api_key:
-    name: OpenAI API key
-    description: From platform.openai.com.
   ai_model:
     name: Model
-    description: Optional. The default provider's model. Blank uses Claude Opus 5.5 for Claude; pick one in the console for the others.
+    description: Optional. A Claude model's exact name. Blank uses Claude Opus 5.6; the console's AI settings can pick another without a restart.
   ai_effort:
     name: Thinking effort
     description: How hard the AI thinks before answering on Discord and in tasks. Low is quick and cheap; high is slower and costs more.
   daily_ai_budget:
     name: Daily AI budget (USD)
-    description: The assistant pauses for the day when it reaches this. Counted for Claude models only; 0 means no limit.
+    description: The assistant pauses for the day when it reaches this. 0 means no limit.
   morning_brief_time:
     name: Morning brief
     description: When to send your morning brief on Discord, as HH:MM. Blank turns it off.
@@ -71,12 +65,6 @@ configuration:
   reminder_color:
     name: Reminder colour
     description: Accent colour of the reminder card, as a hex code.
-  searxng_url:
-    name: SearXNG URL
-    description: Optional. Web search for the Claude Code and Codex agents. Claude, OpenAI and ChatGPT search the web themselves.
-  exa_api_key:
-    name: Exa API key
-    description: Optional. Web search fallback for the Claude Code and Codex agents.
   phone_app:
     name: Phone app
     description: RemindMe joins your tailnet as its own device, so you can install it on your phone with its own notifications. Connect it under Settings, Phone app.

@@ -177,9 +177,9 @@ test("the AI gets find_contact only when a Google account allowed contacts", asy
 	const { ConfirmationStore } = await import("../src/assistant/confirmations.ts");
 	const base = { confirmations: new ConfirmationStore(), reminders: { add: async () => ({ id: "r" }), list: async () => [], cancel: async () => false } };
 	const people = [{ name: "Anna Schmidt", emails: ["anna@example.com"], account: "Gmail" }];
-	const none = await buildTools({ ...base, contacts: { available: false, find: async () => ({ people, problems: [] }) } }, { nativeWebSearch: true });
+	const none = await buildTools({ ...base, contacts: { available: false, find: async () => ({ people, problems: [] }) } });
 	assert.ok(!none.some((tool) => tool.spec.name === "find_contact"));
-	const tools = await buildTools({ ...base, contacts: { available: true, find: async () => ({ people, problems: [] }) } }, { nativeWebSearch: true });
+	const tools = await buildTools({ ...base, contacts: { available: true, find: async () => ({ people, problems: [] }) } });
 	const effects = { did: [], confirms: [], cards: [], artifacts: [], receipts: [] } as never;
 	const run = await runTool(tools, { id: "1", name: "find_contact", input: { name: "Anna" } }, effects);
 	assert.deepEqual(JSON.parse(run.content as string), { people: [{ name: "Anna Schmidt", emails: ["anna@example.com"] }] });

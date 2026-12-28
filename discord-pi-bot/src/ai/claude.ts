@@ -12,7 +12,7 @@ import {
 	type Usage,
 } from "./types";
 
-export const DEFAULT_CLAUDE_MODEL = "claude-opus-5-5";
+export const DEFAULT_CLAUDE_MODEL = "claude-opus-5-6";
 
 /* Models that take adaptive thinking and `output_config.effort`. */
 const adaptiveModels = /^claude-(opus-4-[6-9]|sonnet-4-6|opus-5|sonnet-5|haiku-5|fable-5|mythos-5)/;
@@ -22,7 +22,7 @@ const adaptiveModels = /^claude-(opus-4-[6-9]|sonnet-4-6|opus-5|sonnet-5|haiku-5
  * declines by mistake is re-run on another model instead of failing.
  * Haiku 5.5 has none.
  */
-const fallbackModels = /^claude-(opus-5(-5)?|sonnet-5-5|fable-5(-1)?)$/;
+const fallbackModels = /^claude-(opus-5(-[56])?|sonnet-5-[56]|fable-5(-[12])?)$/;
 
 /* Web search with dynamic filtering; other models take the basic version. */
 const filteredSearchModels = /^claude-(opus-4-[6-9]|sonnet-4-6|opus-5|sonnet-5|fable-5|mythos-5)/;

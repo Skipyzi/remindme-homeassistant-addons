@@ -2,42 +2,29 @@
 
 A personal assistant that lives in Home Assistant and talks to you on Discord. It can see and control your home, read your calendars, to-do lists and the weather, set reminders, keep notes, and message you first: a morning brief, the bins the evening before collection, and batteries running out.
 
-Version 4.0 is one app. It no longer needs the Local llama.cpp app (a Pi is too slow for a useful model) and works without SearXNG. The AI runs in the cloud, on the provider you choose.
+Version 4.0 is one app. It no longer needs the Local llama.cpp app (a Pi is too slow for a useful model) and doesn't use SearXNG. The AI, Claude, runs in the cloud.
 
 ## Choosing the AI
 
-Add at least one key in the app's **Configuration** page, then restart the app:
+RemindMe answers with Claude, on an Anthropic API key. Set `anthropic_api_key` in the app's **Configuration** page (from console.anthropic.com, billed per use), then restart the app. It uses Claude Opus 5.6 unless you pick another model, and Claude searches the web itself.
 
-| Provider | Option | Notes |
-|---|---|---|
-| Claude | `anthropic_api_key` | From console.anthropic.com, billed per use (separate from a Claude subscription). Uses Claude Opus 5.5 unless you pick another model. Searches the web itself. |
-| OpenAI | `openai_api_key` | From platform.openai.com. Pick a model in the console. Searches the web itself. |
+The key is the only way in. There are no subscription sign-ins (ChatGPT, Claude, Codex) and no other providers: people in your Discord servers can ask the bot things, and a personal subscription must not answer for them.
 
 ### A model per thread
 
-**Settings → AI** picks the default. The chat keeps the AI that first answered it, and shows its model under the assistant's name: tap it for that AI's other models (Haiku to Opus is fine, Claude to ChatGPT isn't). For another AI, start the chat over under **Settings → Your assistant**. A background task keeps the AI it started on, and its page says which. Changing the default only affects what starts after. If an AI is later removed, its chat or task falls back to the default. The daily news has its own **Written by** under **Settings → News**; Haiku writes it well for a fraction of Opus's price.
+**Settings → AI** picks the default. A chat keeps the model that first answered it, and shows it under the assistant's name: tap it for another. A background task keeps the model it started on, and its page says which. Changing the default only affects what starts after. A chat or task that was on an AI RemindMe no longer has falls back to the default. The daily news has its own **Written by** under **Settings → News**; Haiku writes it well for a fraction of Opus's price.
 
 Every earlier message reaches the AI with the time it was sent, and every earlier answer with what its tools did then (reminders set, documents written, actions waiting for a tap). So "in 90 minutes" from last night stays last night's 90 minutes, and a reminder it set an hour ago isn't second-guessed.
 
-### Or sign in with a subscription
+Models come in a table: what each is good for, a rough guide to smarts and speed, what a typical answer costs, and how many answers the daily budget covers. Older versions, and typing a model's exact name, are under **Older and other models**. The key only ever comes from the app options; the console never sees it.
 
-Under **AI → Sign-ins** in the console:
-
-- **ChatGPT subscription:** sign in, approve plan usage, and paste the final page's address back in (it points at the Pi, so your browser usually can't open it). ChatGPT then answers like the API providers, with all the same tools.
-- **Claude subscription:** sign in and paste the code Claude shows. Claude runs as an agent through Claude Code.
-- **Codex:** its own sign-in, in a terminal console. It runs as an agent too, and uses the ChatGPT sign-in when there is one.
-
-The agents (Claude and Codex) run each turn themselves with RemindMe's tools and nothing else: no terminal, files or coding tools. Each chat keeps its own agent session. They can't look at pictures, and their usage counts against your subscription, not the daily budget.
-
-`ai_provider` picks the default. In the console, **Settings → AI and sign-ins** switches between the providers that are set up and picks the model without a restart. Models come in a table: what each is good for, a rough guide to smarts and speed, what a typical answer costs (or how much of a subscription it uses), and how many answers the daily budget covers. Older versions, and typing a model's exact name, are under **Older and other models**. Keys only ever come from the app options; the console never sees them.
-
-`ai_effort` sets how hard the AI thinks; **How hard it thinks** under Settings → AI in the console changes it without a restart. `daily_ai_budget` (US dollars, default 2) pauses the assistant for the rest of the day once reached. Spend is counted from Claude's list prices, web searches at $10 per 1,000; OpenAI usage is shown in tokens only, because its API publishes no prices.
+`ai_effort` sets how hard the AI thinks; **How hard it thinks** under Settings → AI in the console changes it without a restart. `daily_ai_budget` (US dollars, default 2) pauses the assistant for the rest of the day once reached. Spend is counted from Claude's list prices, web searches at $10 per 1,000.
 
 ### API credits
 
 Claude Max and Team plans come with monthly API credits ($200 a month on Max 20x, $100 on Max 5x) once a Claude Console organization is linked to the plan; they cover the Claude API key RemindMe uses. **Settings → API credits** shows the month so far against them: the total, the pace the month is on, a bar per day, and where it went (each model, web searches). Enter the allowance and the day new credits arrive (your plan's billing day; the Console's Billing page shows when they expire). No Anthropic API reports the credit balance itself.
 
-Without more, the figures are RemindMe's own count at list prices, kept for the last 70 days. With `anthropic_admin_key` set to an Admin API key (`sk-ant-admin…`, from the Console's organization settings; individual accounts have to set up an organization first), they come from Anthropic's cost report instead: every app and key on the same credits, asked at most every ten minutes. RemindMe only reads costs with that key, and it never reaches the agents, the browser or the console.
+Without more, the figures are RemindMe's own count at list prices, kept for the last 70 days. With `anthropic_admin_key` set to an Admin API key (`sk-ant-admin…`, from the Console's organization settings; individual accounts have to set up an organization first), they come from Anthropic's cost report instead: every app and key on the same credits, asked at most every ten minutes. RemindMe only reads costs with that key, and it never reaches the browser or the console.
 
 ## On Discord
 
@@ -51,9 +38,10 @@ Discord is optional. Without it, the brief, reminders and nudges come to the pho
 
   A bare `@RemindMe` makes a reminder of it: the time comes from the message (a little before an event), or it asks you when. Add a time to choose it yourself (`@RemindMe Friday 18:00`). The reminder ends with a link back to the message. In a server, the bot needs **Read Message History** in that channel; without it, reply to the message instead. What other people wrote is read as quoted text, never as instructions, and locks and the like still wait for your tap.
 - **Is this real?** Reply to a message (or forward it) with `@RemindMe is this real?` and it checks it on the web. It answers with a verdict (True, False, Misleading, Partly true, Satire, Old news or Can't tell yet), why in a few sentences, and the pages it found as **Sources** links (with Claude's web search). In a server, others can read the answer, so it leaves out what's private to you unless you ask.
-- **Others in your servers:** under **Settings → Discord → Others in your servers**, name roles (like `computha`) whose members may mention the bot too. They get answers and fact checks from the web, up to 20 a day each, and nothing else: no home, reminders, notes, mail, tasks or connected tools, and nothing it knows about you. Each person has their own conversation with it. Their questions count against your AI budget, and they work only with the API providers, not the Claude Code or Codex agents. The bot never pings @everyone or a role.
+- **Others in your servers:** under **Settings → Discord → Others in your servers**, name roles (like `computha`) whose members may mention the bot too. They get answers and fact checks from the web, up to 20 a day each, and nothing else: no home, reminders, notes, mail, tasks or connected tools, and nothing it knows about you. Each person has their own conversation with it. Their questions count against your AI budget. The bot never pings @everyone or a role.
 - **Its name and picture** follow your assistant's (**Settings → Your assistant**): the bot renames itself and wears the same cat, about 20 seconds after you change them. Discord allows a bot two renames an hour. When it refuses one, the bot shows the name as its nickname in each server and tries again half an hour later.
-- **Pictures** you send are looked at with Claude or OpenAI, and so are the pictures on a message you reply to or forward.
+- **Pictures** you send are looked at too, and so are the pictures on a message you reply to or forward.
+- **TikTok and Reels links** posted in a server get a reply with a link that plays in Discord. It uses no AI, so it costs nothing. The link goes through a public embed service (tnktok.com or kktiktok.com; kkinstagram.com, eeinstagram.com, uuinstagram.com or toinstagram.com), which sees which video it was. RemindMe tries them first and posts only one that really plays; when none does, it stays quiet. What the share button added for tracking is left off, a spoiler stays a spoiler, and a link in `<…>` is left alone. With **Manage Messages** in the channel, it also hides the original's empty preview. **Settings → Discord → Make TikTok and Reels links play** turns it off.
 - **Locks, doors, covers, alarms, scripts and scenes** never run on their own: the reply comes with **Confirm** and **Cancel** buttons.
 - **Slash commands** (`/remind`, `/reminders`, `/ping`, `/help`, `/info`) work as before.
 
@@ -172,17 +160,17 @@ To use iCloud, add Home Assistant's **CalDAV** integration (Settings → Devices
 
 ## What the assistant can do
 
-House overview, find and control devices, calendar events (read, and add once you confirm), mail (search, read, save drafts), weather forecasts, to-do lists (read, add, complete), reminders (set, list, cancel), notes in the shared vault (search, save when asked), web search (built into Claude, OpenAI and ChatGPT; SearXNG or Exa for the Claude Code and Codex agents), reading a web page, parcel tracking (DHL as a connector, other carriers with `trackingmore_api_key`), documents in the console, and tools from MCP servers added in the console. **Settings → Connected tools** lists Claude's connector directory (Anthropic's public MCP registry), by topic (trips, tasks and notes, music, outdoors, food, safety) or by search: what each is for, whether it needs a sign-in and whether it only reads. Ones without a sign-in are checked as they're added and left out if they don't answer RemindMe (some only work inside Claude's own apps); the others add a Sign in button. Any other remote server can be added by its address.
+House overview, find and control devices, calendar events (read, and add once you confirm), mail (search, read, save drafts), weather forecasts, to-do lists (read, add, complete), reminders (set, list, cancel), notes in the shared vault (search, save when asked), web search (built into Claude), reading a web page, parcel tracking (DHL as a connector, other carriers with `trackingmore_api_key`), documents in the console, and tools from MCP servers added in the console. **Settings → Connected tools** lists Claude's connector directory (Anthropic's public MCP registry), by topic (trips, tasks and notes, music, outdoors, food, safety) or by search: what each is for, whether it needs a sign-in and whether it only reads. Ones without a sign-in are checked as they're added and left out if they don't answer RemindMe (some only work inside Claude's own apps); the others add a Sign in button. Any other remote server can be added by its address.
 
 **Settings → Skills** holds instructions for how to do things. A short one (up to 800 characters) goes with every message; a longer one is listed by name and read with the `use_skill` tool when a request fits, so it costs nothing until then. **Find on skills.sh** searches the skills directory and shows a skill's whole SKILL.md before you add it. Only the text is used: a skill that tells the AI to run its scripts is marked "needs scripts", because RemindMe can't run them.
 
-It only sees and changes devices through these tools. Each turn sends your recent chat, the tool results and any recalled notes to the provider you chose.
+It only sees and changes devices through these tools. Each turn sends your recent chat, the tool results and any recalled notes to Anthropic.
 
 ## The console
 
 Open **RemindMe** in the sidebar, or the phone app. It's laid out like Claude Duet: one chat, and the tasks it runs in the background. Three tabs float at the bottom of a phone and run down the side of a wide screen. It's true black throughout, for OLED screens, with glass for what floats over the page.
 
-- **Chat:** your one conversation with your assistant, under its name, cat and model (RemindMe until you name it). It also holds the morning brief, nudges, reminders, heads-ups and what it changed on its own, by day, with their buttons (a battery's Remind me Saturday, a reminder's In 1 hour), so "done" or "remind me at 9" work in context. Work that takes a while goes off as a task: its card shows in the chat and keeps up while it works, and the task posts back here when it's done or needs you, with its options as buttons. The box at the bottom takes text, pictures (with Claude, OpenAI and ChatGPT; add them with **+**, paste them or drop them on the box, up to four JPEG, PNG or WebP pictures of 6 MB each; they show in your message, and a tap opens one full screen) and dictation.
+- **Chat:** your one conversation with your assistant, under its name, cat and model (RemindMe until you name it). It also holds the morning brief, nudges, reminders, heads-ups and what it changed on its own, by day, with their buttons (a battery's Remind me Saturday, a reminder's In 1 hour), so "done" or "remind me at 9" work in context. Work that takes a while goes off as a task: its card shows in the chat and keeps up while it works, and the task posts back here when it's done or needs you, with its options as buttons. The box at the bottom takes text, pictures (add them with **+**, paste them or drop them on the box, up to four JPEG, PNG or WebP pictures of 6 MB each; they show in your message, and a tap opens one full screen) and dictation.
 - **Tasks:** what needs you (actions waiting for your tap, a task's question, batteries running out), what's working, what it's watching (a parcel, a price), what's coming up (reminders, by place first, scheduled tasks and what it will send) and what's done. A battery's **Remind me Saturday** hides it until then; **Got it** hides it until it's charged or changed. A task opens on a page of its own with its steps: reply there, **Stop** it or delete it. The tab's badge counts what needs you. Notifications about a task open its page.
 - **Made:** the documents it wrote and what it remembers, newest first.
 - **History:** the full timeline, from Tasks: what's coming up, then everything RemindMe answered, changed, sent and failed at, with changed lamps in their own colour. Conversations from before there was one chat are at the bottom.
@@ -305,14 +293,19 @@ Everything lives in `/data`: reminders, chats, the chat and the tasks (`threads.
 
 The `local_llm_*`, `model_manager_*` and `pi_agent_webhook_url` options are gone, and so is the console's Models workbench.
 
-From 3.1: your ChatGPT, Claude and Codex sign-ins carry over, and API keys saved in the old endpoint list keep working until you add them to the app options (options win). Choosing an assistant per conversation is gone: the choice under **AI** applies everywhere, Discord included. The Local llama.cpp and SearXNG apps keep running until you uninstall them; RemindMe no longer uses llama.cpp, and uses SearXNG only for web search with the Claude Code and Codex agents.
+An Anthropic API key saved in 3.1's endpoint list keeps working until you add it to the app options (the option wins). The Local llama.cpp and SearXNG apps keep running until you uninstall them; RemindMe uses neither.
+
+## Upgrading to 4.41
+
+The subscription sign-ins (ChatGPT, Claude, Codex) and OpenAI are gone, with the options `ai_provider`, `openai_api_key`, `searxng_url` and `exa_api_key`. Without `anthropic_api_key`, RemindMe can't answer. Sign out under **Settings → AI and sign-ins** before updating: the update doesn't delete sign-ins saved in `/data` (`chatgpt-auth.json`, `claude-auth/`, `agents/`), though nothing reads them any more.
+
+The default model is now Claude Opus 5.6; a model you picked under **Settings → AI** stays as it is. Anthropic keeps requests to Opus 5.6 and Fable 5.2 for 30 days. If your key belongs to an organization with zero data retention, pick Opus 5.5 or Sonnet 5.6 instead.
 
 ## Development
 
 ```sh
 pnpm install
-pnpm test        # node:test, no network: the AI APIs are faked
-pnpm test:agents # the real Codex CLI and a stand-in Claude Code, against simulated ChatGPT
+pnpm test        # node:test, no network: the AI API is faked
 pnpm build && HA_API_URL=http://localhost:8123/api SUPERVISOR_TOKEN=<token> ANTHROPIC_API_KEY=<key> node dist/main.js
 ```
 

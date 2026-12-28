@@ -16,15 +16,13 @@ export PLAYFUL_PLACEHOLDERS="$(get_option playful_placeholders)"
 # Accent colour of the reminder card, as a hex string (e.g. 5865f2).
 export REMINDER_COLOR="$(get_option reminder_color)"
 
-# Which AI answers. The console can switch between the providers that have a
-# key without a restart; keys themselves only ever come from here.
-export AI_PROVIDER="$(get_option ai_provider)"
+# Claude answers, on this Anthropic API key and nothing else: no subscription
+# sign-ins, so nobody on Discord can end up using one.
 export AI_MODEL="$(get_option ai_model)"
 export AI_EFFORT="$(get_option ai_effort)"
 export ANTHROPIC_API_KEY="$(get_option anthropic_api_key)"
 # Read-only use: the month's costs from Anthropic, for Settings → API credits.
 export ANTHROPIC_ADMIN_KEY="$(get_option anthropic_admin_key)"
-export OPENAI_API_KEY="$(get_option openai_api_key)"
 export DAILY_AI_BUDGET="$(get_option daily_ai_budget)"
 
 # The assistant speaking first, on Discord.
@@ -51,8 +49,6 @@ export WEB_BROWSER="$(get_option web_browser)"
 export BROWSER_PATH=/usr/local/bin/remindme-chromium
 export BROWSER_PROFILE=/var/lib/remindme-browser/profile
 
-export SEARXNG_URL="$(get_option searxng_url)"
-export EXA_API_KEY="$(get_option exa_api_key)"
 export HA_NOTIFY_TARGET="$(get_option ha_notify_target)"
 # The companion remindme-vault editor add-on's URL, for deep-linking notes from
 # the chat console. Blank hides the link.
@@ -111,12 +107,7 @@ export CONNECTORS_DATA_PATH=/data/connectors.json
 export GOOGLE_APP_PATH=/data/google-app.json
 export CALENDAR_DATA_PATH=/data/calendar.json
 export THREADS_DATA_PATH=/data/threads.json
-# Subscription sign-ins and the CLI agents' own accounts and sessions. Same
-# places as 3.1, so existing sign-ins carry over.
-export CHATGPT_AUTH_PATH=/data/chatgpt-auth.json
-export CLAUDE_CONFIG_DIR=/data/claude-auth
-export AGENT_DATA_DIR=/data/agents
-# API keys RemindMe 3.x saved in its endpoint list, used while the options are blank.
+# The Anthropic key RemindMe 3.x saved in its endpoint list, used while the option is blank.
 export LEGACY_ENDPOINTS_PATH=/data/endpoints.json
 # The vault is a shared folder, not add-on data, so it lives under /share where
 # the remindme-vault editor add-on reads and writes the same files.

@@ -732,7 +732,7 @@ test("the assistant skips a mention the bridge took, and answers the rest", asyn
 	const taken: string[] = [];
 	setupAssistantChat(client as never, {
 		assistant: { ask: async (input: { prompt: string }) => (asked.push(input.prompt), { text: "ok", embeds: [], confirms: [], did: [], sources: [] }) } as never,
-		chats: { history: () => [], conversationId: () => "c", append: () => undefined, reset: () => undefined } as never,
+		chats: { history: () => [], append: () => undefined, reset: () => undefined } as never,
 		confirmations: {} as never,
 		ownerId: OWNER,
 		t3Mention: async (_message, prompt) => {

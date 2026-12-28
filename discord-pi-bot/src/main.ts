@@ -44,12 +44,12 @@ import {
 async function main() {
 	await startHarness();
 	setReminderAi((prompt) => assistant.quick(prompt));
-	setAiReadiness(async () => aiSettings.status(false).ready);
+	setAiReadiness(async () => aiSettings.status().ready);
 
 	const chats = new DiscordChats();
 	await chats.load();
 	const ownerId = process.env.OWNER_ID || "";
-	const messenger = startBot({ assistant, chats, confirmations, home, ownerId, activity, guestRoles: discordMessages.guestRoles, identity: assistantIdentity });
+	const messenger = startBot({ assistant, chats, confirmations, home, ownerId, activity, guestRoles: discordMessages.guestRoles, videoEmbeds: discordMessages.videoEmbeds, identity: assistantIdentity });
 	setDiscordBot(messenger);
 	// Discord is one way out, wanted or not (Settings → Discord); the clock runs without it.
 	const toDiscord = () => (messenger && discordMessages.on() ? messenger : undefined);

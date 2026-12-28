@@ -66,7 +66,7 @@ export function turnContext(options: {
 	recalled?: VaultNote[];
 	openDocument?: Artifact;
 	extra?: string;
-	/** Which AI and model answer this turn: "ChatGPT, model gpt-5.6-luna". */
+	/** Which AI and model answer this turn: "Claude, model claude-opus-5-5". */
 	servedBy?: string;
 }): string {
 	const lines = [`Current local time: ${describeNow(options.now || new Date())}.`];

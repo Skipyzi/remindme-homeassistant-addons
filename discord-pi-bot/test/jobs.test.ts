@@ -83,7 +83,6 @@ test("a job started from a console thread waits for that turn, asks, then finish
 	assert.equal(inputs[0].channel, "job");
 	assert.equal(inputs[0].prompt, 'Start the job "Flights to Budapest, 12–15 Mar".');
 	assert.match(inputs[0].extra || "", /What to do: Cheapest flights LEJ or BER/);
-	assert.equal(inputs[0].conversationId, `thread:${thread.id}`);
 	let job = threads.get(thread.id)!.job!;
 	assert.equal(job.status, "needs_you");
 	assert.deepEqual(job.progress, { done: 4, total: 6 });
@@ -180,7 +179,7 @@ test("start_job hands work off with the turn's thread; job tools exist only insi
 		start: (input: Record<string, unknown>) => (started.push(input), { id: "j1", title: String(input.title) }),
 		answer: (id: string, text: string) => id === "j1" && Boolean(text),
 	};
-	const tools = await buildTools({ ...base, jobs: jobs as ToolContext["jobs"], turn: { channel: "console", prompt: "find flights", threadId: "t9" } }, { nativeWebSearch: true });
+	const tools = await buildTools({ ...base, jobs: jobs as ToolContext["jobs"], turn: { channel: "console", prompt: "find flights", threadId: "t9" } });
 	const names = tools.map((tool) => tool.spec.name);
 	assert.ok(names.includes("start_job") && names.includes("reply_to_job"));
 	assert.ok(!names.includes("job_update"));
@@ -193,14 +192,13 @@ test("start_job hands work off with the turn's thread; job tools exist only insi
 	assert.deepEqual(effects.did, [{ text: "Started a job: Flights to Budapest", job: "j1" }]);
 	assert.equal((await runTool(tools, { id: "2", name: "reply_to_job", input: { id: "nope", answer: "Friday" } }, newEffects())).isError, true);
 
-	const fromDiscord = await buildTools({ ...base, jobs: jobs as ToolContext["jobs"], turn: { channel: "discord", prompt: "sort my receipts" } }, { nativeWebSearch: true });
+	const fromDiscord = await buildTools({ ...base, jobs: jobs as ToolContext["jobs"], turn: { channel: "discord", prompt: "sort my receipts" } });
 	await runTool(fromDiscord, { id: "3", name: "start_job", input: { title: "Receipts", instructions: "Sort" } }, newEffects());
 	assert.deepEqual([started[1].origin, started[1].request, started[1].threadId], ["discord", "sort my receipts", undefined]);
 
 	const calls: string[] = [];
 	const inside = await buildTools(
-		{ ...base, jobs: jobs as ToolContext["jobs"], job: { update: (step, progress) => calls.push(`update ${step} ${JSON.stringify(progress)}`), ask: (question, options) => calls.push(`ask ${question} ${options.join("/")}`), finish: (text) => calls.push(`finish ${text}`) } },
-		{ nativeWebSearch: true },
+		{ ...base, jobs: jobs as ToolContext["jobs"], job: { update: (step, progress) => calls.push(`update ${step} ${JSON.stringify(progress)}`), ask: (question, options) => calls.push(`ask ${question} ${options.join("/")}`), finish: (text) => calls.push(`finish ${text}`) } }
 	);
 	const insideNames = inside.map((tool) => tool.spec.name);
 	assert.ok(insideNames.includes("job_update") && insideNames.includes("ask_user") && insideNames.includes("finish_job"));

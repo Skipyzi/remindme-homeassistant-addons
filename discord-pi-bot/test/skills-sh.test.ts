@@ -91,8 +91,7 @@ test("short skills ride along with every message; long ones are listed and read 
 					return skill ? { name: skill.name, instructions: skill.instructions } : undefined;
 				},
 			},
-		},
-		{ nativeWebSearch: true },
+		}
 	);
 	const used = await runTool(tools, { id: "1", name: "use_skill", input: { name: "Humanizer" } }, newEffects());
 	assert.match(String(used.content), /^Skill "humanizer":\n\n# Humanizer/);

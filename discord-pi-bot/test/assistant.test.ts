@@ -120,7 +120,6 @@ const step = (values: Partial<Step>): Step => ({ text: "", calls: [], stop: "end
 function settings(provider: Provider | undefined, budget = 2, others: Record<string, Provider> = {}): AiSettings {
 	return {
 		provider: () => provider,
-		runner: () => undefined,
 		// A thread's own model: one of `others`, by model name; anything else gets the default.
 		pick: (choice?: { model: string }) => (choice && others[choice.model] ? { provider: others[choice.model], problem: "" } : { provider, problem: provider ? "" : "No Claude API key is set." }),
 		problem: () => (provider ? "" : "No Claude API key is set."),
@@ -139,7 +138,6 @@ function assistantWith(provider: Provider | undefined, toolContext: ToolContext,
 		spend,
 		persona: () => "You are RemindMe.",
 		tools: () => toolContext,
-		searchFallback: () => false,
 		activity,
 	});
 }
@@ -224,7 +222,7 @@ test("a provider failure becomes a sentence, not a crash", async () => {
 test("reminders need a future time with an offset", async () => {
 	const { home } = fakeHome();
 	const ctx = context(home);
-	const tools = await buildTools(ctx, { nativeWebSearch: true });
+	const tools = await buildTools(ctx);
 	const past = await runTool(tools, { id: "1", name: "set_reminder", input: { message: "oven", at: "2020-01-01T10:00:00+01:00" } }, effects());
 	assert.equal(past.isError, true);
 	assert.match(past.content, /already passed/);
@@ -239,7 +237,7 @@ test("reminders need a future time with an offset", async () => {
 
 test("calendars, to-dos and the house overview read Home Assistant", async () => {
 	const { home, calls } = fakeHome();
-	const tools = await buildTools(context(home), { nativeWebSearch: true });
+	const tools = await buildTools(context(home));
 	const calendar = await runTool(tools, { id: "1", name: "calendar_events", input: { from: "2026-10-28", to: "2026-10-31" } }, effects());
 	const events = JSON.parse(calendar.content);
 	assert.deepEqual(events.map((event: { summary: string }) => event.summary), ["Blaue Tonne", "Early shift"]);
@@ -256,14 +254,10 @@ test("calendars, to-dos and the house overview read Home Assistant", async () =>
 	assert.equal(overview.weather_now, "rainy, 11°C");
 });
 
-test("web search is a tool only when the provider can't search itself", async () => {
-	const { home } = fakeHome();
-	const search = async () => ({ results: [] });
-	const native = await buildTools(context(home, { webSearch: search }), { nativeWebSearch: true });
-	const local = await buildTools(context(home, { webSearch: search }), { nativeWebSearch: false });
-	assert.ok(!native.some((tool) => tool.spec.name === "web_search"));
-	assert.ok(local.some((tool) => tool.spec.name === "web_search"));
-	const unknown = await runTool(local, { id: "1", name: "launch_rockets", input: {} }, effects());
+test("a tool that doesn't exist fails, and web search is Claude's own", async () => {
+	const tools = await buildTools(context(fakeHome().home));
+	assert.ok(!tools.some((tool) => tool.spec.name === "web_search"));
+	const unknown = await runTool(tools, { id: "1", name: "launch_rockets", input: {} }, effects());
 	assert.equal(unknown.isError, true);
 });
 
@@ -339,7 +333,7 @@ test("a calendar event waits for a tap, then goes to the chosen calendar", async
 	);
 	let chosen: string | undefined;
 	const ctx = context(home, { calendar: { newEvents: () => chosen } });
-	const tools = await buildTools(ctx, { nativeWebSearch: true });
+	const tools = await buildTools(ctx);
 	const ask = (input: Record<string, unknown>, effects = newEffects()) => runTool(tools, { id: "c", name: "add_calendar_event", input }, effects);
 
 	const unset = await ask({ title: "Dentist", start: "2026-10-30T10:00" });
@@ -381,7 +375,6 @@ test("chat turns are looked at for things to remember; jobs, briefs and failures
 			spend: ledger(),
 			persona: () => "You are RemindMe.",
 			tools: () => context(home),
-			searchFallback: () => false,
 			memory: () => "What you know about the user:\n- Prefers Friday flights.",
 			learn: (input) => learned.push(`${input.channel}: ${input.prompt}`),
 		});
@@ -409,7 +402,6 @@ test("a thread with a model of its own answers with it; other threads and chores
 		spend: ledger(),
 		persona: () => "You are RemindMe.",
 		tools: () => context(home),
-		searchFallback: () => false,
 		modelFor: (id) => store.get(id)?.model as { provider: "claude"; model: string } | undefined,
 	});
 	assert.equal((await assistant.ask({ prompt: "Go on", channel: "job", threadId: long.id })).text, "Haiku here.");
@@ -418,7 +410,7 @@ test("a thread with a model of its own answers with it; other threads and chores
 	assert.equal(opus.requests.length, 1);
 	// A model for one turn wins over the thread's.
 	const sonnet = new ScriptedProvider([step({ text: "Sonnet here." })]);
-	const once = new Assistant({ settings: settings(opus, 2, { "claude-haiku-5-5": haiku, "claude-sonnet-5-5": sonnet }), spend: ledger(), persona: () => "", tools: () => context(home), searchFallback: () => false, modelFor: () => ({ provider: "claude", model: "claude-haiku-5-5" }) });
+	const once = new Assistant({ settings: settings(opus, 2, { "claude-haiku-5-5": haiku, "claude-sonnet-5-5": sonnet }), spend: ledger(), persona: () => "", tools: () => context(home), modelFor: () => ({ provider: "claude", model: "claude-haiku-5-5" }) });
 	assert.equal((await once.ask({ prompt: "Hi", channel: "console", threadId: long.id, model: { provider: "claude", model: "claude-sonnet-5-5" } })).text, "Sonnet here.");
 	// Back to the default.
 	store.setModel(long.id, undefined);
@@ -465,7 +457,7 @@ test("the user's rules decide what it does on its own, asks first, or leaves alo
 
 	const { home, calls } = fakeHome();
 	const confirmations = new ConfirmationStore();
-	const tools = await buildTools(context(home, { confirmations, rules }), { nativeWebSearch: true });
+	const tools = await buildTools(context(home, { confirmations, rules }));
 	const run = (name: string, input: Record<string, unknown>, out = effects()) => runTool(tools, { id: name, name, input }, out).then((result) => ({ result, out }));
 
 	rules.set("devices", "ask");
@@ -504,7 +496,6 @@ test("a guest from a Discord server gets the web and nothing of the owner's", as
 		spend: ledger(),
 		persona: () => "You are RemindMe.",
 		tools: () => context(home, { readPage: async () => ({ url: "https://a.example", title: "A", text: "…" }) as never }),
-		searchFallback: () => false,
 		memory: () => "The owner's sister is called Anna.",
 		whereabouts: async () => "Where the user is: at home.",
 		learn: (input) => learned.push(input.prompt),

@@ -27,12 +27,9 @@
     <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="./splash/splash-828x1792.png" />
     <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="./splash/splash-750x1334.png" />
     <link rel="stylesheet" href="./styles.css" />
-    <link rel="stylesheet" href="./vendor/xterm.css" />
     <script defer src="./components/highlight.js"></script>
     <script defer src="./components/richtext.js"></script>
     <script defer src="./components/cards.js"></script>
-    <script defer src="./components/account-console.js"></script>
-    <script defer src="./vendor/xterm.js"></script>
     <script defer src="./components/cats.js"></script>
     <script defer src="./components/dictation.js"></script>
     <script defer src="./app.js"></script>
@@ -334,8 +331,8 @@
                 <!-- The chat keeps its AI once it has answered: only that AI's models are offered. -->
                 <label class="rm-head-model" x-show="open.feed && modelChoices.groups.length" x-cloak>
                   <select aria-label="Model for this chat" @change="setThreadModel($event.target.value)">
-                    <template x-if="!threadLocked(open)"><option value="" x-text="defaultModelLabel()"></option></template>
-                    <template x-for="group in threadModelGroups(open)" :key="group.provider">
+                    <option value="" x-text="defaultModelLabel()"></option>
+                    <template x-for="group in modelChoices.groups" :key="group.provider">
                       <optgroup :label="group.label">
                         <template x-for="model in group.models" :key="model.id">
                           <option :value="`${group.provider}|${model.id}`" x-text="model.name" :selected="modelValue(open.model) === `${group.provider}|${model.id}`"></option>
@@ -345,7 +342,6 @@
                   </select>
                 </label>
               </h1>
-              <button class="rm-barlink" type="button" x-show="open.feed && authConsole.running" x-cloak @click="window.RemindMeAccountConsole.open($data, authConsole.backend)">Sign-in running</button>
               <button class="rm-barlink" type="button" x-show="isRunning(open) || open.job?.status === 'waiting'" @click="stopJob(open)" x-text="open.job?.status === 'waiting' ? 'Stop watching' : 'Stop'"></button>
               <button class="rm-barlink" type="button" x-show="open.archivedAt" @click="unarchive(open)">Unarchive</button>
               <button class="rm-barlink" type="button" x-show="!open.readOnly && !open.feed && !isRunning(open) && open.job?.status !== 'waiting'" @click="deleteThread(open)">Delete</button>
@@ -571,18 +567,13 @@
               </template>
             </nav>
 
-            <!-- AI: who answers, with which model and how hard it thinks; sign-ins for subscriptions -->
+            <!-- AI: which model answers and how hard it thinks -->
             <div class="rm-panel" x-show="settingsTab === 'ai'">
               <h3>Who answers</h3>
               <div class="rm-rows">
-                <template x-for="option in ai?.providers || []" :key="option.id">
-                  <div class="rm-r">
-                    <button class="rm-r-main" type="button" :disabled="!option.configured || aiBusy" @click="chooseAi({ provider: option.id })">
-                      <span class="rm-lamp" :class="option.id === ai.provider ? '' : option.configured ? 'off' : 'none'"></span>
-                      <span class="rm-r-t"><b x-text="option.label"></b><small x-text="option.id === ai.provider ? `Answers now · ${option.model || 'pick a model'}` : option.configured ? option.model || 'Ready' : option.kind === 'api' ? 'No key in the app options' : 'Not signed in'"></small></span>
-                    </button>
-                  </div>
-                </template>
+                <div class="rm-r">
+                  <div class="rm-r-main"><span class="rm-lamp" :class="ai?.ready ? '' : 'none'"></span><span class="rm-r-t"><b>Claude</b><small x-text="ai?.ready ? `On your Anthropic API key · ${ai.model}` : 'No Anthropic API key in the app options'"></small></span></div>
+                </div>
               </div>
 
               <h3>Model</h3>
@@ -593,8 +584,8 @@
                     <th>Model</th>
                     <th class="rm-wide">Smarts</th>
                     <th class="rm-wide">Speed</th>
-                    <th class="rm-num" x-show="modelTable.billing !== 'unknown'" x-text="modelTable.billing === 'plan' ? 'Plan use' : 'Per answer'"></th>
-                    <th class="rm-num rm-perday" x-show="modelTable.billing === 'credits' && modelTable.budget > 0" x-text="`On $${modelTable.budget} a day`"></th>
+                    <th class="rm-num">Per answer</th>
+                    <th class="rm-num rm-perday" x-show="modelTable.budget > 0" x-text="`On $${modelTable.budget} a day`"></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -603,8 +594,8 @@
                       <td><div class="rm-models-name"><span class="rm-models-pick"></span><span><b x-text="model.name"></b><span class="rm-ltag ok" x-show="model.recommended">recommended</span><small x-text="model.what"></small></span></div></td>
                       <td class="rm-wide"><span class="rm-meter" :aria-label="`Smarts ${model.smarts} of 4`"><template x-for="n in 4" :key="n"><i :class="{ on: n <= model.smarts }"></i></template></span></td>
                       <td class="rm-wide"><span class="rm-meter" :aria-label="`Speed ${model.speed} of 4`"><template x-for="n in 4" :key="n"><i :class="{ on: n <= model.speed }"></i></template></span></td>
-                      <td class="rm-num" x-show="modelTable.billing !== 'unknown'"><span x-text="modelTable.billing === 'plan' ? planWord(model.plan) : centsOf(model.perAnswerUsd)"></span><small class="rm-perday-short" x-show="model.perDay !== undefined" x-text="`~${model.perDay?.toLocaleString('en-GB')} a day`"></small></td>
-                      <td class="rm-num rm-mute rm-perday" x-show="modelTable.billing === 'credits' && modelTable.budget > 0" x-text="model.perDay !== undefined ? `~${model.perDay.toLocaleString('en-GB')} answers` : ''"></td>
+                      <td class="rm-num"><span x-text="centsOf(model.perAnswerUsd)"></span><small class="rm-perday-short" x-show="model.perDay !== undefined" x-text="`~${model.perDay?.toLocaleString('en-GB')} a day`"></small></td>
+                      <td class="rm-num rm-mute rm-perday" x-show="modelTable.budget > 0" x-text="model.perDay !== undefined ? `~${model.perDay.toLocaleString('en-GB')} answers` : ''"></td>
                     </tr>
                   </template>
                 </tbody>
@@ -634,7 +625,7 @@
                   <button class="rm-r-main plain" type="button" @click="showSection('credits')"><span class="rm-r-t"><b>Today</b><small x-text="aiTodayLine()"></small></span><span class="rm-val" x-text="ai?.budget ? `${money(ai?.spend?.usd)} of ${money(ai.budget)}` : money(ai?.spend?.usd)"></span></button>
                   <span class="rm-chev" aria-hidden="true">›</span>
                 </div>
-                <div class="rm-r plain"><span class="rm-r-t"><b>Web search</b><small class="wrap" x-text="aiSearchLine()"></small></span></div>
+                <div class="rm-r plain"><span class="rm-r-t"><b>Web search</b><small class="wrap">Built into Claude</small></span></div>
               </div>
               <p class="rm-note" x-show="ai?.problem" x-text="ai?.problem"></p>
               <p class="rm-result" x-show="aiTest" x-cloak :class="{ bad: aiTest && !aiTest.ok }" x-text="aiTest?.ok ? aiTest.reply : aiTest?.error"></p>
@@ -642,34 +633,7 @@
                 <button class="rm-btn solid" type="button" :disabled="aiBusy || !ai?.ready" @click="testAi()" x-text="aiBusy ? 'Working' : 'Test'"></button>
                 <button class="rm-btn" type="button" :disabled="aiBusy || !ai?.ready" @click="sendBrief()">Send today's brief to Discord</button>
               </div>
-
-              <h3>Sign-ins</h3>
-              <div class="rm-rows">
-                <template x-for="option in [{ id: 'chatgpt', label: 'ChatGPT subscription' }, { id: 'claude', label: 'Claude subscription' }]" :key="option.id">
-                  <div class="rm-r">
-                    <div class="rm-r-main"><span class="rm-lamp" :class="signinStatus[option.id]?.connected ? '' : 'off'"></span><span class="rm-r-t"><b x-text="option.label"></b><small x-text="signinStatus[option.id]?.connected ? signinStatus[option.id].email || 'Signed in' : 'Not signed in'"></small></span></div>
-                    <button class="rm-pill" type="button" :disabled="aiBusy" @click="signinStatus[option.id]?.connected ? signOut(option.id) : signIn(option.id)" x-text="signinStatus[option.id]?.connected ? 'Sign out' : 'Sign in'"></button>
-                  </div>
-                </template>
-                <div class="rm-r">
-                  <div class="rm-r-main"><span class="rm-lamp none"></span><span class="rm-r-t"><b>Codex account</b><small>Its own sign-in, in a console</small></span></div>
-                  <button class="rm-pill" type="button" @click="window.RemindMeAccountConsole.open($data, 'codex')">Open</button>
-                </div>
-              </div>
-              <template x-if="signin">
-                <div class="rm-card">
-                  <p class="rm-note" x-text="signin.instructions"></p>
-                  <a class="rm-link" :href="signin.url" target="_blank" rel="noreferrer noopener">Open the sign-in page</a>
-                  <label class="rm-field">Paste the code or the final page's address here
-                    <input type="password" autocomplete="off" spellcheck="false" x-model="signin.code" />
-                  </label>
-                  <div class="rm-actions">
-                    <button class="rm-btn solid" type="button" :disabled="aiBusy || !signin.code" @click="finishSignIn()">Finish sign-in</button>
-                    <button class="rm-btn" type="button" @click="cancelSignIn()">Cancel</button>
-                  </div>
-                </div>
-              </template>
-              <details class="rm-how"><summary>A subscription instead of an API key</summary><p class="rm-note">ChatGPT answers like the providers above. Claude and Codex run as agents with RemindMe's tools and nothing else. API keys go in the RemindMe app's options in Home Assistant.</p></details>
+              <p class="rm-note">The key comes from the RemindMe app's options in Home Assistant. There are no subscription sign-ins: other people can ask it things on Discord, and a subscription is only for you.</p>
             </div>
 
             <!-- API credits: the month so far against the plan's monthly credits -->
@@ -981,6 +945,10 @@
                 <div class="rm-r rm-r-switch" x-show="discord.bot">
                   <span class="rm-r-t"><b>Its messages go there too</b><small class="wrap">The brief, reminders, heads-ups, news and task updates</small></span>
                   <button class="rm-switch" type="button" role="switch" :aria-checked="String(Boolean(discord.messages))" aria-label="Its messages go to Discord too" @click="setDiscordMessages(!discord.messages)"></button>
+                </div>
+                <div class="rm-r rm-r-switch" x-show="discord.bot">
+                  <span class="rm-r-t"><b>Make TikTok and Reels links play</b><small class="wrap">In your servers, it answers one with a link Discord can play. Uses no AI.</small></span>
+                  <button class="rm-switch" type="button" role="switch" :aria-checked="String(Boolean(discord.videoEmbeds))" aria-label="Make TikTok and Reels links play" @click="setVideoEmbeds(!discord.videoEmbeds)"></button>
                 </div>
               </div>
               <h3 x-show="discord.bot">Others in your servers</h3>
@@ -1522,47 +1490,6 @@
               <p class="rm-note bad" x-show="credits?.anthropic && !credits.anthropic.ok" x-text="credits?.anthropic?.error"></p>
             </div>
           </template>
-        </div>
-      </div>
-
-      <!-- The CLI agents' sign-in console, from 3.1 -->
-      <div class="rm-sheet" x-show="authConsoleOpen" x-cloak @keydown.escape.stop="window.RemindMeAccountConsole.close($data)" role="dialog" aria-modal="true" aria-labelledby="console-title">
-        <div class="rm-sheet-in">
-          <div class="rm-sheet-top">
-            <h2 id="console-title">Sign-in console</h2>
-            <button class="rm-btn" type="button" @click="window.RemindMeAccountConsole.close($data)">Back to settings</button>
-          </div>
-          <div class="rm-panel" style="margin-top: 24px">
-            <p>Sign in on the Pi. Follow the link shown below, then enter a code here if asked. Going back keeps the sign-in running.</p>
-            <div class="rm-two">
-              <label class="rm-field">Agent
-                <select x-model="authConsoleBackend" :disabled="authConsole.running || authConsoleBusy">
-                  <option value="codex">Codex</option><option value="claude">Claude Code</option>
-                </select>
-              </label>
-            </div>
-            <div class="rm-actions">
-              <button class="rm-btn solid" type="button" :disabled="busy || authConsole.running || authConsoleBusy" @click="window.RemindMeAccountConsole.start($data)">Start sign-in</button>
-              <button class="rm-btn" type="button" :disabled="!authConsole.running" @click="window.RemindMeAccountConsole.cancel($data)">Cancel sign-in</button>
-            </div>
-            <p class="rm-note" x-show="authConsoleBackend === 'codex'">Codex uses your ChatGPT sign-in when there is one. This adds Codex's own sign-in, used when ChatGPT isn't signed in.</p>
-            <div id="account-terminal" class="rm-console-out" aria-label="Sign-in output"></div>
-            <div class="rm-actions">
-              <template x-for="url in authConsole.urls" :key="url"><a class="rm-btn" :href="url" target="_blank" rel="noreferrer noopener" style="display: inline-grid; place-items: center; text-decoration: none">Open sign-in link</a></template>
-            </div>
-            <div class="rm-actions" x-show="authConsole.running && authConsole.backend === 'codex'">
-              <button class="rm-btn" type="button" @click="window.RemindMeAccountConsole.key($data, '\x1b[A')">↑</button>
-              <button class="rm-btn" type="button" @click="window.RemindMeAccountConsole.key($data, '\x1b[B')">↓</button>
-              <button class="rm-btn" type="button" @click="window.RemindMeAccountConsole.key($data, '\r')">Enter</button>
-            </div>
-            <p class="rm-note" x-show="authConsole.prompt" x-text="authConsole.prompt"></p>
-            <div class="rm-actions"><template x-for="option in authConsole.options || []" :key="option.id"><button class="rm-btn" type="button" @click="window.RemindMeAccountConsole.input($data, option.id)" x-text="option.label"></button></template></div>
-            <form class="rm-ask" @submit.prevent="window.RemindMeAccountConsole.input($data)">
-              <input type="password" x-model="authConsoleInput" autocomplete="off" spellcheck="false" placeholder="Code, callback address or requested input" :disabled="!authConsole.running || authConsoleBusy" aria-label="Code, callback address or requested input" />
-              <button class="rm-btn solid" type="submit" :disabled="!authConsole.running || authConsoleBusy || !authConsoleInput">Send</button>
-            </form>
-            <p class="rm-note" role="alert" x-show="authConsoleError" x-text="authConsoleError"></p>
-          </div>
         </div>
       </div>
     </div>

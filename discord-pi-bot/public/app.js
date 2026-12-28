@@ -159,7 +159,7 @@ function remindme() {
 		settingsTab: "ai",
 		/* Settings: grouped, each with a line on what it's set to; on a phone a list you tap into. */
 		sections: [
-			{ id: "ai", label: "AI and sign-ins", group: "AI" },
+			{ id: "ai", label: "AI", group: "AI" },
 			{ id: "credits", label: "API credits", group: "AI" },
 			{ id: "prompt", label: "Your assistant", group: "AI" },
 			{ id: "rules", label: "What it may do", group: "AI" },
@@ -192,7 +192,7 @@ function remindme() {
 		})(),
 		listening: null,
 		/* Discord: the bot, and whether RemindMe's messages go there too */
-		discord: { bot: null, messages: true, phones: 0, guestRoles: [] },
+		discord: { bot: null, messages: true, phones: 0, guestRoles: [], videoEmbeds: true },
 		/* The roles that may ask too, as typed: "computha, friends". */
 		discordRoles: "",
 		discordNote: "",
@@ -238,7 +238,7 @@ function remindme() {
 		priceNote: "",
 		priceBusy: false,
 		aiModels: [],
-		modelTable: { billing: "unknown", budget: 0, featured: [], others: [] },
+		modelTable: { budget: 0, featured: [], others: [] },
 		modelsOpen: false,
 		customModel: "",
 		aiModel: "",
@@ -246,8 +246,6 @@ function remindme() {
 		aiBusy: false,
 		aiError: "",
 		aiTest: null,
-		signinStatus: {},
-		signin: null,
 		persona: "",
 		personaStatus: "",
 		skills: [],
@@ -297,13 +295,6 @@ function remindme() {
 		phoneCopied: false,
 		phoneTimer: null,
 		pushOn: false,
-		/* The CLI agents' sign-in console (account-console.js) */
-		authConsole: { id: "", backend: "", running: false, output: "", urls: [] },
-		authConsoleOpen: false,
-		authConsoleBackend: "codex",
-		authConsoleInput: "",
-		authConsoleError: "",
-		authConsoleBusy: false,
 		/* RemindMe's thread: when it was last opened here, and whether older days are folded. */
 		feedSeen: storedNumber("rm-feed-seen"),
 		feedFold: true,
@@ -765,14 +756,6 @@ function remindme() {
 			if (!choice) return this.defaultModelLabel();
 			const group = this.modelChoices.groups.find((entry) => entry.provider === choice.provider);
 			return group?.models.find((model) => model.id === choice.model)?.name || choice.model;
-		},
-		/* Once a chat has an answer it keeps its AI: only that provider's models are offered. */
-		threadLocked(thread) {
-			return Boolean(thread?.model && (thread.feed ? thread.answered : thread.messages?.some((message) => message.role === "assistant")));
-		},
-		threadModelGroups(thread) {
-			const groups = this.modelChoices.groups;
-			return this.threadLocked(thread) ? groups.filter((group) => group.provider === thread.model.provider) : groups;
 		},
 		defaultModelLabel() {
 			return this.modelChoices.default ? `Default · ${this.modelChoices.default.name}` : "Default";
@@ -1741,42 +1724,38 @@ function remindme() {
 			}
 		},
 
-		/* AI and sign-ins */
+		/* AI */
 		async loadAi() {
 			this.aiError = "";
 			this.ai = { ...(this.ai || {}), ...(await this.getJson("./api/ai", {})) };
 			this.loadModelChoices();
 			this.aiModel = this.ai.model || "";
 			this.aiEffort = this.ai.effort || "low";
-			await Promise.all([this.loadAiModels(), this.loadSignins()]);
+			await this.loadAiModels();
 		},
 		async loadAiModels() {
 			this.aiModels = [];
-			this.modelTable = { billing: "unknown", budget: 0, featured: [], others: [] };
-			const option = this.ai?.providers?.find((entry) => entry.id === this.ai.provider);
-			if (!option?.configured) return;
-			const response = await fetch(`./api/ai/models?provider=${encodeURIComponent(option.id)}`);
+			this.modelTable = { budget: 0, featured: [], others: [] };
+			if (!this.ai?.ready) return;
+			const response = await fetch("./api/ai/models");
 			const data = await response.json().catch(() => ({}));
 			if (!response.ok) {
 				this.aiError = data.error || "Could not list the models.";
 				return;
 			}
 			this.aiModels = data.models || [];
-			this.modelTable = { billing: data.billing || "unknown", budget: data.budget || 0, featured: data.featured || [], others: data.others || [] };
-			if (data.unreachable) this.aiError = `Couldn't ask ${option.label} for its list of models (${data.unreachable.replace(/\.$/, "")}), so these are the ones RemindMe knows. Answers fail too until it can be reached.`;
+			this.modelTable = { budget: data.budget || 0, featured: data.featured || [], others: data.others || [] };
+			if (data.unreachable) this.aiError = `Couldn't ask ${this.ai.label} for its list of models (${data.unreachable.replace(/\.$/, "")}), so these are the ones RemindMe knows. Answers fail too until it can be reached.`;
 			// A model picked from the older list or typed in shows where it is.
 			this.modelsOpen = Boolean(this.aiModel) && !this.modelTable.featured.some((model) => model.id === this.aiModel);
 		},
 		get aiReadyToPick() {
-			return Boolean(this.ai?.providers?.find((option) => option.id === this.ai.provider)?.configured);
+			return Boolean(this.ai?.ready);
 		},
 		get modelNote() {
-			if (!this.aiReadyToPick) return "Choose who answers first.";
+			if (!this.aiReadyToPick) return "Add the API key first.";
 			const using = this.aiModel && !this.modelTable.featured.some((model) => model.id === this.aiModel) ? `Using ${this.aiModel}. ` : "";
-			if (this.modelTable.billing === "credits") return `${using}Cost is a typical answer at list price, paid from your API credits. Smarts and speed are a rough guide, not a benchmark.`;
-			if (this.modelTable.billing === "plan") return `${using}Uses your plan's limits; nothing is billed here. Smarts and speed are a rough guide, not a benchmark.`;
-			if (!this.modelTable.featured.length && !this.modelTable.others.length) return `${using}This provider doesn't list its models. Type the exact name of the one to use.`;
-			return `${using}This provider doesn't tell RemindMe its prices.`;
+			return `${using}Cost is a typical answer at list price, paid from your API credits. Smarts and speed are a rough guide, not a benchmark.`;
 		},
 		pickModel(id) {
 			const model = String(id || "").trim();
@@ -1789,9 +1768,6 @@ function remindme() {
 			if (usd === undefined || usd === null) return "";
 			const cents = usd * 100;
 			return cents < 1 ? `${cents.toFixed(1)}¢` : `${Math.round(cents)}¢`;
-		},
-		planWord(level) {
-			return ["", "light", "more", "most"][level] || "";
 		},
 		async chooseAi(change) {
 			this.aiBusy = true;
@@ -1832,66 +1808,12 @@ function remindme() {
 				this.aiBusy = false;
 			}
 		},
-		aiSearchLine() {
-			const search = this.ai?.webSearch;
-			if (search === "provider") return "Built into this provider";
-			if (search === "searxng") return "Through SearXNG or Exa";
-			return "Off. Add a SearXNG address or an Exa key in the app options to search with the Claude Code and Codex agents.";
-		},
 		/* Today's use under AI: tokens here, money under API credits. */
 		aiTodayLine() {
 			const spend = this.ai?.spend;
 			if (!spend) return "";
 			return `${Math.round((spend.inputTokens + spend.outputTokens) / 1000)}k tokens${spend.unpriced ? ", some on a model without a known price" : ""} · the month is under API credits`;
 		},
-		async loadSignins() {
-			const status = {};
-			for (const id of ["chatgpt", "claude"]) status[id] = await this.getJson(`./api/ai/signin/${id}`, { connected: false });
-			this.signinStatus = status;
-		},
-		async signIn(provider) {
-			this.aiBusy = true;
-			this.aiError = "";
-			try {
-				const attempt = await this.request(`./api/ai/signin/${provider}/start`);
-				this.signin = { provider, attemptId: attempt.attemptId, url: attempt.url, instructions: attempt.instructions, code: "" };
-				window.open(attempt.url, "_blank", "noopener");
-			} catch (error) {
-				this.aiError = error.message;
-			} finally {
-				this.aiBusy = false;
-			}
-		},
-		async finishSignIn() {
-			if (!this.signin) return;
-			this.aiBusy = true;
-			this.aiError = "";
-			try {
-				await this.request(`./api/ai/signin/${this.signin.provider}/complete`, "POST", { attemptId: this.signin.attemptId, code: this.signin.code.trim() });
-				this.signin = null;
-				await this.loadAi();
-			} catch (error) {
-				this.aiError = error.message;
-			} finally {
-				this.aiBusy = false;
-			}
-		},
-		async cancelSignIn() {
-			if (this.signin) await this.request(`./api/ai/signin/${this.signin.provider}/cancel`).catch(() => {});
-			this.signin = null;
-		},
-		async signOut(provider) {
-			this.aiBusy = true;
-			try {
-				await this.request(`./api/ai/signin/${provider}/logout`);
-				await this.loadAi();
-			} catch (error) {
-				this.aiError = error.message;
-			} finally {
-				this.aiBusy = false;
-			}
-		},
-
 		/* Your assistant: its name, its cat, how it talks, and its chat */
 		async loadPersona() {
 			const data = await this.getJson("./api/persona", {});
@@ -1918,7 +1840,7 @@ function remindme() {
 		},
 		get mainChatLine() {
 			const model = this.threads.find((thread) => thread.id === FEED)?.model;
-			const on = model ? `It answers with ${this.modelName(model)}` : "It answers with the AI chosen under AI and sign-ins";
+			const on = model ? `It answers with ${this.modelName(model)}` : "It answers with the model chosen under AI";
 			return `${on}. In the chat you can switch to that AI's other models; for another AI, start the chat over. What was said moves to History, and memory, reminders and jobs stay as they are.`;
 		},
 		lookName() {
@@ -1946,7 +1868,7 @@ function remindme() {
 			await this.saveIdentity({ look: this.identity.look }, "");
 		},
 		async restartMain() {
-			if (!window.confirm(`Start your chat with ${this.assistant.name} over? What was said moves to History, and the next answer comes from the AI chosen under AI and sign-ins.`)) return;
+			if (!window.confirm(`Start your chat with ${this.assistant.name} over? What was said moves to History, and the next answer comes from the model chosen under AI.`)) return;
 			try {
 				await this.request(`./api/threads/${FEED}/restart`);
 				this.identityNote = "Started over. The old chat is in History.";
@@ -2291,6 +2213,15 @@ function remindme() {
 				await this.request("./api/discord", "PUT", { messages: on });
 				this.discord = { ...this.discord, messages: on };
 				this.discordNote = on ? "Its messages go to Discord again." : "Done. Its messages come to your phone and the RemindMe chat, not Discord.";
+			} catch (error) {
+				this.discordNote = error.message;
+			}
+		},
+		async setVideoEmbeds(on) {
+			try {
+				await this.request("./api/discord", "PUT", { videoEmbeds: on });
+				this.discord = { ...this.discord, videoEmbeds: on };
+				this.discordNote = on ? "It answers TikTok and Reels links with one that plays." : "It leaves TikTok and Reels links alone.";
 			} catch (error) {
 				this.discordNote = error.message;
 			}

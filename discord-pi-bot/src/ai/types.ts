@@ -1,10 +1,10 @@
 /**
- * The provider-neutral shape of one assistant turn. Claude and OpenAI (by
- * API key or the ChatGPT sign-in) each translate this into their own API;
- * the agent above them only ever sees these types.
+ * The provider-neutral shape of one assistant turn. Claude (claude.ts)
+ * translates this into its own API; the agent above it only ever sees these
+ * types.
  */
 
-export type ProviderId = "claude" | "openai" | "chatgpt";
+export type ProviderId = "claude";
 
 export type Effort = "low" | "medium" | "high";
 
@@ -85,7 +85,7 @@ export function addUsage(total: Usage, more: Usage): Usage {
 export interface StreamEvents {
 	text?(delta: string): void;
 	thinking?(delta: string): void;
-	/** The provider searched the web on its own (Claude, OpenAI). */
+	/** The provider searched the web on its own . */
 	searched?(query: string): void;
 }
 
@@ -119,7 +119,7 @@ export interface Session {
 
 export interface Provider {
 	id: ProviderId;
-	/** Shown in the console: "Claude", "OpenAI", "ChatGPT subscription". */
+	/** Shown in the console: "Claude". */
 	label: string;
 	model: string;
 	/** The provider runs web search itself; no client-side search tool needed. */

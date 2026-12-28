@@ -1,7 +1,4 @@
 FROM node:22-alpine
-# `script` gives the CLI sign-in consoles a terminal.
-RUN apk add --no-cache util-linux
-
 # A headless Chromium for the browse tool. It runs as its own unprivileged user
 # through this wrapper, with a clean environment: a page that broke out of the
 # renderer finds no tokens or keys, and /data is closed to it (run.sh).
@@ -24,8 +21,6 @@ RUN wget -qO /tmp/tailscale.tgz "https://pkgs.tailscale.com/stable/tailscale_${T
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
 RUN corepack enable && pnpm install --frozen-lockfile --prod=false --ignore-scripts
-# Claude Code fetches its platform binary in an install hook, run here explicitly.
-RUN node node_modules/@anthropic-ai/claude-code/install.cjs
 COPY src ./src
 RUN pnpm build
 COPY public ./public
