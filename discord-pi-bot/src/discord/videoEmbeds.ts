@@ -1,15 +1,17 @@
-import { PermissionFlagsBits, type Client, type Message } from "discord.js";
+import { AttachmentBuilder, PermissionFlagsBits, type Client, type Message } from "discord.js";
 import { assertPublicUrl, readCapped } from "../harness/reader";
+import type { VideoFile } from "./videoDownload";
 
 /**
  * TikTok and Instagram Reels links don't play in Discord. When someone posts
- * one in a server, the bot answers with a link that does, through a public
- * embed service. No AI is asked, so it costs nothing.
+ * one in a server, the bot answers with the video itself, downloaded and
+ * uploaded (videoDownload.ts). No AI is asked, so it costs nothing.
  *
- * Those services come and go (one now shows a legal notice, others answer
- * with a still picture), so each link is tried first the way Discord would,
- * and only one that really leads to a video is posted. When none does, the
- * bot says nothing.
+ * When that fails (too big, or the site won't hand it over), a public embed
+ * service's link is the second choice. Those come and go (one now shows a
+ * legal notice, others answer with a still picture), so each is tried first
+ * the way Discord would, and only one that really leads to a video is posted.
+ * When nothing works, the bot says nothing.
  */
 
 const DISCORD_AGENT = "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)";
@@ -24,6 +26,8 @@ const MAX_LINKS = 3;
 const MAX_HOPS = 5;
 const TIMEOUT_MS = 10_000;
 const PAGE_BYTES = 300_000;
+const MIB = 1024 * 1024;
+const SITES = { TikTok: "https://www.tiktok.com", Reel: "https://www.instagram.com" } as const;
 
 export type Kind = keyof typeof SERVICES;
 
@@ -158,39 +162,68 @@ export async function playableLink(link: VideoLink, net: Net = NET): Promise<str
 	return undefined;
 }
 
-/** What to answer a message with, and whether that covers every link in it. */
-export async function videoReply(content: string, net: Net = NET): Promise<{ text: string; all: boolean } | undefined> {
-	const links = linksIn(content);
-	const wanted = links.filter((link) => videoLink(link.url) || shortLink(link.url)).slice(0, MAX_LINKS);
-	if (!wanted.length) return undefined;
-	const lines = await Promise.all(
-		wanted.map(async ({ url, spoiler }) => {
-			const video = await resolveLink(url, net).catch(() => undefined);
-			const playable = video && (await playableLink(video, net));
-			if (!playable) return undefined;
-			const line = `[${video.kind}](${playable})`;
-			return spoiler ? `||${line}||` : line;
-		}),
-	);
-	const found = lines.filter((line): line is string => Boolean(line));
-	if (!found.length) return undefined;
-	return { text: [...new Set(found)].join("\n"), all: found.length === links.length };
+/** The video as a file under a size, or undefined. */
+export type GetVideo = (url: string, limit: number) => Promise<VideoFile | undefined>;
+
+/** The largest file a server takes from a bot, which depends on its boosts. More than 50 MB is too much for the Pi's memory. */
+export function uploadLimit(boostTier: number): number {
+	// A little under, for good measure.
+	return Math.floor((boostTier >= 2 ? 50 : 20) * MIB * 0.98);
 }
 
-async function handleMessage(message: Message, net: Net): Promise<void> {
-	const reply = await videoReply(message.content, net);
-	if (!reply) return;
-	await message.reply({ content: reply.text, allowedMentions: { parse: [], repliedUser: false } });
+export type Answer = { content: string } | { files: AttachmentBuilder[] };
+
+/** What to answer one video with, best first: the file, where it may be posted, then a link that plays. */
+export async function* videoAnswers(video: VideoLink, spoiler: boolean, options: { limit: number; get?: GetVideo; net?: Net }): AsyncGenerator<Answer> {
+	const file = options.limit > 0 ? await options.get?.(`${SITES[video.kind]}${video.path}`, options.limit).catch(() => undefined) : undefined;
+	if (file) yield { files: [new AttachmentBuilder(file.data, { name: file.name }).setSpoiler(spoiler)] };
+	const playable = await playableLink(video, options.net);
+	const line = `[${video.kind}](${playable})`;
+	if (playable) yield { content: spoiler ? `||${line}||` : line };
+}
+
+async function handleMessage(message: Message<true>, net: Net, get?: GetVideo): Promise<void> {
+	const links = linksIn(message.content);
+	const wanted = links.filter((link) => videoLink(link.url) || shortLink(link.url)).slice(0, MAX_LINKS);
+	if (!wanted.length) return;
+	const me = message.guild.members.me;
+	const mine = me && message.channel.permissionsFor(me);
+	const limit = mine?.has(PermissionFlagsBits.AttachFiles) ? uploadLimit(message.guild.premiumTier) : 0;
+	if (limit && get) void message.channel.sendTyping().catch(() => {});
+	const seen = new Set<string>();
+	let answered = 0;
+	for (const { url, spoiler } of wanted) {
+		const video = await resolveLink(url, net).catch(() => undefined);
+		if (!video) continue;
+		// The same video twice in one message gets one answer.
+		if (seen.has(video.path)) {
+			answered++;
+			continue;
+		}
+		for await (const answer of videoAnswers(video, spoiler, { limit, get, net })) {
+			try {
+				await message.reply({ ...answer, allowedMentions: { parse: [], repliedUser: false } });
+			} catch (error) {
+				// The upload was refused: a link may still do.
+				if ("files" in answer) {
+					console.warn("Could not upload a video:", error instanceof Error ? error.message : error);
+					continue;
+				}
+				throw error;
+			}
+			seen.add(video.path);
+			answered++;
+			break;
+		}
+	}
 	// The original's own dead preview goes, where the bot may do that and no other link would lose its preview.
-	const me = message.guild?.members.me;
-	if (reply.all && me && "permissionsFor" in message.channel && message.channel.permissionsFor(me)?.has(PermissionFlagsBits.ManageMessages))
-		await message.suppressEmbeds(true).catch(() => {});
+	if (answered && answered === links.length && mine?.has(PermissionFlagsBits.ManageMessages)) await message.suppressEmbeds(true).catch(() => {});
 }
 
 /** Servers only: in a DM the owner is talking to the assistant. */
-export function setupVideoEmbeds(client: Client, on: () => boolean, net: Net = NET): void {
+export function setupVideoEmbeds(client: Client, on: () => boolean, get?: GetVideo, net: Net = NET): void {
 	client.on("messageCreate", (message) => {
 		if (message.author.bot || !message.inGuild() || !on()) return;
-		void handleMessage(message, net).catch((error) => console.warn("Could not answer a video link:", error instanceof Error ? error.message : error));
+		void handleMessage(message, net, get).catch((error) => console.warn("Could not answer a video link:", error instanceof Error ? error.message : error));
 	});
 }

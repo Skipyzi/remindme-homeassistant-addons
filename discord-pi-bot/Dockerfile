@@ -18,6 +18,14 @@ RUN wget -qO /tmp/tailscale.tgz "https://pkgs.tailscale.com/stable/tailscale_${T
 	&& mv "/tmp/tailscale_${TAILSCALE_VERSION}_arm64/tailscale" "/tmp/tailscale_${TAILSCALE_VERSION}_arm64/tailscaled" /usr/local/bin/ \
 	&& rm -rf /tmp/tailscale.tgz "/tmp/tailscale_${TAILSCALE_VERSION}_arm64"
 
+# yt-dlp for TikTok and Reels links, as a user of its own too. RemindMe fetches newer releases into /data and
+# checks them against yt-dlp's signing key (AC0CBBE6848D6A873464AF4E57CF65933B5A7581); this one is the fallback.
+COPY ytdlp-key.b64 /tmp/
+RUN apk add --no-cache yt-dlp-core ffmpeg gpgv \
+	&& base64 -d /tmp/ytdlp-key.b64 > /usr/local/share/yt-dlp.gpg && rm /tmp/ytdlp-key.b64 \
+	&& adduser -D -H -h /var/lib/remindme-video -s /sbin/nologin videos \
+	&& mkdir -p /var/lib/remindme-video/work
+
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
 RUN corepack enable && pnpm install --frozen-lockfile --prod=false --ignore-scripts

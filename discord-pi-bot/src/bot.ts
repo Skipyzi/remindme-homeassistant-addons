@@ -5,6 +5,7 @@ import { startPresenceMonitor } from "./presence";
 import { setupAssistantChat, type ChatDeps } from "./discord/assistantChat";
 import { OwnerMessenger } from "./discord/messenger";
 import { IdentitySync, type Identity } from "./discord/identity";
+import { VideoDownloader } from "./discord/videoDownload";
 import { setupVideoEmbeds } from "./discord/videoEmbeds";
 import { startT3Bridge } from "./t3bridge/discord";
 
@@ -31,6 +32,8 @@ export function startBot(deps: ChatDeps & { identity?: Identity; videoEmbeds?: (
 		],
 		// DMs arrive on channels the bot has not cached; without this they are dropped.
 		partials: [Partials.Channel, Partials.Message],
+		// The usual 15 seconds are too short to upload a video from home.
+		rest: { timeout: 120_000 },
 	});
 
 	// Discord → T3 Code (src/t3bridge): off unless t3_mcp_url and t3_token are set.
@@ -39,7 +42,11 @@ export function startBot(deps: ChatDeps & { identity?: Identity; videoEmbeds?: (
 	setupCommands(client, t3);
 	setupAssistantChat(client, t3 ? { ...deps, t3Mention: (message, prompt) => t3.onMention(message, prompt) } : deps);
 	// TikTok and Reels links in servers get a reply that plays.
-	if (deps.videoEmbeds) setupVideoEmbeds(client, deps.videoEmbeds);
+	if (deps.videoEmbeds) {
+		const videos = VideoDownloader.fromEnv();
+		void videos?.start().catch((error) => console.warn("Video downloads:", error instanceof Error ? error.message : error));
+		setupVideoEmbeds(client, deps.videoEmbeds, videos && ((url, limit) => videos.get(url, limit)));
+	}
 	// The bot goes by the assistant's name and wears its cat.
 	if (deps.identity) new IdentitySync(client, deps.identity).start();
 	const messenger = new OwnerMessenger(client, config.ownerId, deps.chats);

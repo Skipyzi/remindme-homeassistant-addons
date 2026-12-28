@@ -49,6 +49,10 @@ export WEB_BROWSER="$(get_option web_browser)"
 export BROWSER_PATH=/usr/local/bin/remindme-chromium
 export BROWSER_PROFILE=/var/lib/remindme-browser/profile
 
+# yt-dlp, for TikTok and Reels links in Discord servers, run as its own user as well.
+export YTDLP_PATH=/usr/bin/yt-dlp
+export YTDLP_DATA_PATH=/data/yt-dlp
+
 export HA_NOTIFY_TARGET="$(get_option ha_notify_target)"
 # The companion remindme-vault editor add-on's URL, for deep-linking notes from
 # the chat console. Blank hides the link.
